@@ -1,9 +1,10 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { App } from "aws-cdk-lib";
+import { App, Stack } from "aws-cdk-lib";
 import { Match, Template } from "aws-cdk-lib/assertions";
 import { beforeAll, describe, expect, it } from "vitest";
+import { Web } from "../lib/constructs/web.js";
 import { GithubDeployStack } from "../lib/github-deploy-stack.js";
 import { StudioStack } from "../lib/studio-stack.js";
 
@@ -233,6 +234,39 @@ describe("studio stack", () => {
     const budget = Object.values(template.findResources("AWS::Budgets::Budget"))[0]!;
     const address = budget.Properties.NotificationsWithSubscribers[0].Subscribers[0].Address;
     expect(address).toHaveProperty("Ref");
+  });
+
+  it("splits dashboard cache headers between index.html and hashed assets without pruning assets", () => {
+    const dist = mkdtempSync(path.join(tmpdir(), "a11-wild-web-dist-"));
+    try {
+      mkdirSync(path.join(dist, "assets"), { recursive: true });
+      writeFileSync(path.join(dist, "index.html"), "<!doctype html>");
+      writeFileSync(path.join(dist, "assets", "index-abc123.js"), "console.log(1);");
+      const stack = new Stack(newApp(), "WebCacheTest");
+      new Web(stack, "Web", {
+        apiOriginDomainName: "api.example.com",
+        picturesDomainName: "pictures.example.com",
+        distDir: dist,
+      });
+      const webTemplate = Template.fromStack(stack);
+      const deployments = Object.entries(webTemplate.findResources("Custom::CDKBucketDeployment"));
+      expect(deployments.length).toBe(2);
+      const assetsEntry = deployments.find(([id]) => id.includes("DeployAssets"));
+      const shellEntry = deployments.find(([id]) => !id.includes("DeployAssets"));
+      expect(assetsEntry).toBeDefined();
+      expect(shellEntry).toBeDefined();
+      const [assetsId, assets] = assetsEntry!;
+      const [, shell] = shellEntry!;
+      expect(assets.Properties.DestinationBucketKeyPrefix).toBe("assets");
+      expect(assets.Properties.Prune).toBe(false);
+      expect(assets.Properties.SystemMetadata?.["cache-control"]).toBe("public, max-age=31536000, immutable");
+      expect(shell.Properties.Exclude).toContain("assets/*");
+      expect(shell.Properties.DistributionPaths).toEqual(["/", "/index.html"]);
+      expect(shell.Properties.SystemMetadata?.["cache-control"]).toBe("no-cache, must-revalidate");
+      expect(asList(shell.DependsOn)).toContain(assetsId);
+    } finally {
+      rmSync(dist, { recursive: true, force: true });
+    }
   });
 
   it("names no account and no Region", () => {
