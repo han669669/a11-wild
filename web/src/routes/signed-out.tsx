@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 
@@ -8,6 +9,9 @@ const REASONS: Record<string, string> = {
 
 /** The only page a visitor without a session sees. It says nothing about the studio. */
 export function SignedOut({ unreachable = false }: { unreachable?: boolean }) {
+  useEffect(() => {
+    document.title = "Sign in · a11 wild";
+  }, []);
   const reason = new URLSearchParams(window.location.search).get("reason") ?? "";
   const message = unreachable ? "The studio did not answer. Try again in a moment." : REASONS[reason];
 

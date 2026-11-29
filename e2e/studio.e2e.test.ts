@@ -364,27 +364,50 @@ describe("a11-wild end-to-end browser verification", () => {
     });
   });
 
-  it("2. signed-in owner navigates Studio home, Spend, and Brands via menu and sees real data", async () => {
+  it("2. signed-in owner navigates Studio home, Brands search/filter, merged Clients/Taste, Spend, and mobile 390px", async () => {
     await runScenario("Owner Studio navigation", "02-studio-home.png", ownerSessionId, async (page) => {
       await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
       await page.getByText("owner@example.com").waitFor({ state: "visible" });
+      expect(await page.title()).toContain("Studio");
+      expect(await page.locator('a[href="#main-content"]').count()).toBe(1);
 
       await page.getByRole("link", { name: /^brands/i }).first().click();
       await page.waitForURL(`${baseUrl}/brands`);
+      await page.waitForFunction(() => document.title.includes("Brands"));
+      await page.getByPlaceholder(/search .* brands/i).fill("Wongi");
       await page.getByText("Wongi").first().waitFor({ state: "visible" });
       await page.getByRole("link", { name: /wongi/i }).first().click();
       await page.getByLabel(/a choice for this brand/i).fill("Keep the foil pouch centred.");
       await page.getByRole("button", { name: /keep it/i }).click();
       await page.getByRole("status").filter({ hasText: "Brand choice saved" }).waitFor({ state: "visible" });
 
-      await page.getByRole("button", { name: /^more/i }).first().click();
+      // Merged nav: /clients links to full /packs history & results; /calibration redirects to /taste#calibration.
+      await page.goto(`${baseUrl}/clients`, { waitUntil: "networkidle" });
+      await page.getByRole("link", { name: /full pack history and ad results/i }).click();
+      await page.waitForURL(`${baseUrl}/packs`);
+      await page.getByText(/seaweed crisps/i).first().waitFor({ state: "visible" });
+      await page.goto(`${baseUrl}/calibration`, { waitUntil: "networkidle" });
+      await page.waitForURL(`${baseUrl}/taste#calibration`);
+      await page.getByText("Critic calibration").waitFor({ state: "visible" });
+
+      await page.getByRole("button", { name: /^more|taste/i }).first().click();
       await page.getByRole("link", { name: /^spend/i }).first().click();
       await page.waitForURL(`${baseUrl}/spend`);
       await page.getByText("Monthly cap", { exact: true }).waitFor({ state: "visible" });
+      expect(await page.getByRole("progressbar").count()).toBe(2);
 
-      await page.getByRole("link", { name: /^studio/i }).first().click();
+      // Clickable wordmark returns to Studio home.
+      await page.getByRole("link", { name: /a11 wild/i }).first().click();
       await page.waitForURL(`${baseUrl}/`);
-      return "Studio menu navigated to /brands (Wongi + Brand choice saved toast), More -> /spend (Monthly cap loaded), and back to / with zero 5xx or page errors";
+
+      // Mobile 390px viewport must have zero horizontal page overflow.
+      await page.setViewportSize({ width: 390, height: 844 });
+      await page.goto(`${baseUrl}/brands`, { waitUntil: "networkidle" });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await page.goto(`${baseUrl}/`, { waitUntil: "networkidle" });
+      return "Verified skip link, dynamic titles, Brands search, /clients->/packs history & /calibration->/taste merges, Spend campaign bar, wordmark home link, and zero 390px mobile overflow";
     });
   });
 
@@ -441,10 +464,17 @@ describe("a11-wild end-to-end browser verification", () => {
     });
   });
 
-  it("5. unauthenticated client opens /c/<token> pack link, views ads, and gets toast on comment", async () => {
-    await runScenario("Unauthenticated Client Pack portal", "05-client-pack.png", undefined, async (page) => {
+  it("5. unauthenticated client opens /c/<token> pack link, sees top overview + copy buttons, and gets toast on comment", async () => {
+    await runScenario("Unauthenticated Client Pack portal", "05-client-pack.png", undefined, async (page, context) => {
+      await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: baseUrl });
       await page.goto(`${baseUrl}${packPath}`, { waitUntil: "networkidle" });
+      await page.getByText("3 ads ready").waitFor({ state: "visible" });
       await page.getByText("The skin, done right").first().waitFor({ state: "visible" });
+      const firstAdName = await page.locator("code").first().innerText();
+      await page.getByRole("button", { name: /^copy ad name$/i }).first().click();
+      await page.getByRole("status").filter({ hasText: "Ad name copied" }).waitFor({ state: "visible" });
+      const copiedText = await page.evaluate(() => navigator.clipboard.readText());
+      expect(copiedText).toBe(firstAdName);
       const loadedImages = await page.evaluate(() =>
         Array.from(document.querySelectorAll("img")).filter((img) => img.complete && img.naturalWidth > 0).length,
       );
@@ -453,7 +483,13 @@ describe("a11-wild end-to-end browser verification", () => {
       await page.getByLabel(/write a comment/i).fill("Looks clean and clear.");
       await page.getByRole("button", { name: /send the comment/i }).click();
       await page.getByRole("status").filter({ hasText: "Comment sent" }).waitFor({ state: "visible" });
-      return `Opened ${packPath} without sign-in; rendered headline, ${loadedImages} real pack images, and Comment sent toast`;
+
+      // Mobile 390px check on Client Pack portal.
+      await page.setViewportSize({ width: 390, height: 844 });
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth);
+      expect(overflow).toBe(false);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      return `Opened ${packPath} without sign-in; verified top overview bar, clipboard Copy (${firstAdName}) + toast, ${loadedImages} real pack images, Comment sent toast, and zero 390px mobile overflow`;
     });
   });
 });

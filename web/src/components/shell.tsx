@@ -1,8 +1,9 @@
 import type { AttentionCounts } from "@a11-wild/shared";
-import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router";
+import { ChevronDown, WifiOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
 import { Waiting } from "@/components/page";
+import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { AttentionProvider, type AttentionState } from "@/lib/attention";
@@ -10,60 +11,102 @@ import { useMe } from "@/lib/session";
 import { useWide } from "@/lib/use-wide";
 import { cn } from "@/lib/utils";
 
-type Item = { to: string; label: string; ownerOnly?: true; count?: keyof AttentionCounts };
-/** The sections of every day. They stay in the bar when the window has room. */
+type Item = { to: string; label: string; ownerOnly?: true; memberOnly?: true; count?: keyof AttentionCounts };
+/** The sections of every day. Owners use unified Clients (which includes Packs); members keep read-only Packs. */
 const MAIN: readonly Item[] = [
   { to: "/", label: "Studio", count: "studio" },
   { to: "/showcase", label: "Showcase", ownerOnly: true },
   { to: "/brands", label: "Brands" },
   { to: "/outreach", label: "Outreach", ownerOnly: true, count: "outreach" },
-  { to: "/packs", label: "Packs" },
+  { to: "/packs", label: "Packs", memberOnly: true },
   { to: "/clients", label: "Clients", ownerOnly: true, count: "clients" },
 ];
-/** The sections opened now and then. They sit behind "More", so the bar is never cut. */
+/** Secondary sections behind "More". Calibration now lives inside Taste. */
 const MORE: readonly Item[] = [
   { to: "/taste", label: "Taste", count: "taste" },
-  { to: "/calibration", label: "Calibration" },
   { to: "/spend", label: "Spend" },
   { to: "/connections", label: "Connections", count: "connections" },
 ];
 const isOpen = (item: Item, pathname: string) => (item.to === "/" ? pathname === "/" : pathname === item.to || pathname.startsWith(`${item.to}/`));
 
+function titleForPath(pathname: string): string {
+  if (pathname === "/") return "Studio";
+  if (pathname.startsWith("/showcase")) return "Showcase";
+  if (pathname.startsWith("/brands/")) return "Brand";
+  if (pathname.startsWith("/brands")) return "Brands";
+  if (pathname.startsWith("/outreach/prospects/")) return "Prospect";
+  if (pathname.startsWith("/outreach/prospects")) return "Prospects";
+  if (pathname.startsWith("/outreach/messages")) return "Messages";
+  if (pathname.startsWith("/outreach")) return "Outreach";
+  if (pathname.startsWith("/clients")) return "Clients";
+  if (pathname.startsWith("/packs")) return "Packs";
+  if (pathname.startsWith("/taste") || pathname.startsWith("/calibration")) return "Taste";
+  if (pathname.startsWith("/spend")) return "Spend";
+  if (pathname.startsWith("/connections")) return "Connections";
+  if (pathname.startsWith("/batches/") && pathname.endsWith("/concepts")) return "Concepts";
+  if (pathname.startsWith("/batches/")) return "Pick board";
+  return "Studio";
+}
+
 const LINK = "rounded-md px-2.5 py-1.5 text-body whitespace-nowrap transition-colors";
 const ON = "bg-(--tint) text-foreground";
 const OFF = "text-muted-foreground hover:text-foreground";
 
-/** The frame around every signed-in page: wordmark, the sections with what waits in each, who is signed in. */
+/** The frame around every signed-in page: skip link, wordmark, sections with non-overlapping counts, offline guard, and account controls. */
 export function Shell() {
   const me = useMe();
   const wide = useWide();
   const [leaving, setLeaving] = useState(false);
   const [open, setOpen] = useState(false);
-  const [attention, setAttention] = useState<AttentionState>({ value: undefined, error: undefined });
+  const [offline, setOffline] = useState(() => (typeof navigator !== "undefined" ? !navigator.onLine : false));
+  const [attentionData, setAttentionData] = useState<{ value: AttentionState["value"]; error: string | undefined }>({ value: undefined, error: undefined });
   const [buildId, setBuildId] = useState<string>();
   const menu = useRef<HTMLDivElement>(null);
+  const attentionSeq = useRef(0);
   const { pathname } = useLocation();
-  const mine = (item: Item) => !item.ownerOnly || me.role === "owner";
-  // With room, the bar holds the sections of every day and the list holds the others. On a phone the list holds them all.
+
+  const mine = (item: Item) => (!item.ownerOnly || me.role === "owner") && (!item.memberOnly || me.role !== "owner");
   const listed = (wide ? MORE : [...MAIN, ...MORE]).filter(mine);
   const here = listed.find((item) => isOpen(item, pathname));
-  const counts = attention.value?.counts;
-  // The start page lists all that waits, so its number is the sum. Each other section has its own part.
-  const total = counts ? Object.values(counts).reduce((sum, count) => sum + (count ?? 0), 0) : undefined;
-  const countOf = (item: Item) => (item.count === "studio" ? total : item.count ? counts?.[item.count] : undefined);
-  const behind = wide ? listed.reduce((sum, item) => sum + (countOf(item) ?? 0), 0) : total;
+  const counts = attentionData.value?.counts;
+  // Each section shows its own distinct waiting count (no double-counting across tabs).
+  const countOf = (item: Item) => (item.count ? counts?.[item.count] : undefined);
+  const behind = listed.reduce((sum, item) => sum + (countOf(item) ?? 0), 0);
 
-  // What waits is read again at each page, so a count never outlives the thing it counted.
-  useEffect(() => {
-    let current = true;
+  const refreshAttention = useCallback(() => {
+    const id = ++attentionSeq.current;
     api.attention().then(
-      (value) => current && setAttention({ value, error: undefined }),
-      (cause: unknown) => current && setAttention((was) => ({ value: was.value, error: describeError(cause) })),
+      (value) => id === attentionSeq.current && setAttentionData({ value, error: undefined }),
+      (cause: unknown) => id === attentionSeq.current && setAttentionData((was) => ({ value: was.value, error: describeError(cause) })),
     );
-    return () => {
-      current = false;
-    };
+  }, []);
+
+  useEffect(() => {
+    document.title = `${titleForPath(pathname)} · a11 wild`;
   }, [pathname]);
+
+  useEffect(() => {
+    refreshAttention();
+  }, [pathname, refreshAttention]);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState === "visible") refreshAttention();
+    };
+    const onOffline = () => setOffline(true);
+    const onOnline = () => {
+      setOffline(false);
+      refreshAttention();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("offline", onOffline);
+    window.addEventListener("online", onOnline);
+    return () => {
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("offline", onOffline);
+      window.removeEventListener("online", onOnline);
+    };
+  }, [refreshAttention]);
 
   useEffect(() => {
     let current = true;
@@ -76,7 +119,6 @@ export function Shell() {
     };
   }, []);
 
-  // The list closes when a section opens, and at a click or a focus anywhere outside it.
   useEffect(() => setOpen(false), [pathname, wide]);
   useEffect(() => {
     if (!open) return;
@@ -101,13 +143,21 @@ export function Shell() {
     }
   }
 
+  const attention: AttentionState = { ...attentionData, refresh: refreshAttention };
+
   return (
     <div className="flex min-h-dvh flex-col">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-(--z-tooltip) focus:rounded-md focus:bg-foreground focus:px-3 focus:py-1.5 focus:text-body focus:text-background"
+      >
+        Skip to main content
+      </a>
       <header className="sticky top-0 z-(--z-sticky) border-b border-border bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-5 md:gap-6">
-          <span className="shrink-0 text-title font-semibold tracking-tight">
+          <Link to="/" className="shrink-0 rounded-sm text-title font-semibold tracking-tight transition-opacity hover:opacity-80">
             a11 <span className="text-muted-foreground">wild</span>
-          </span>
+          </Link>
           <nav aria-label="Sections" className="flex min-w-0 flex-1 items-center gap-1">
             {wide
               ? MAIN.filter(mine).map((item) => (
@@ -126,7 +176,6 @@ export function Shell() {
                 menu.current?.querySelector("button")?.focus();
               }}
             >
-              {/* The button carries the name of the open section when that section is in its list, so the bar always says where you are. */}
               <button type="button" aria-expanded={open} aria-controls="more-sections" onClick={() => setOpen((was) => !was)} className={cn(LINK, "flex items-center gap-1.5", here ? ON : OFF)}>
                 {here ? here.label : wide ? "More" : "Menu"}
                 <span className="sr-only">{here ? ", more sections" : wide ? ", other sections" : ", all sections"}</span>
@@ -143,7 +192,6 @@ export function Shell() {
                       </NavLink>
                     </li>
                   ))}
-                  {/* On a phone the bar has no room for the sign-out button, so it is here. */}
                   {wide ? null : (
                     <li className="mt-1 border-t border-border pt-1">
                       <p className="truncate px-2.5 pt-1.5 text-caption text-muted-foreground" title={me.email}>
@@ -160,7 +208,6 @@ export function Shell() {
           </nav>
           {wide ? (
             <div className="flex shrink-0 items-center gap-3">
-              {/* A long address is cut, never the sections: the bar gives the sections its room first. */}
               <span className="hidden max-w-56 truncate text-caption text-muted-foreground lg:inline" title={`${me.email} · ${me.role}`}>
                 {me.email} · {me.role}
               </span>
@@ -171,7 +218,17 @@ export function Shell() {
           ) : null}
         </div>
       </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-5 py-10">
+      {offline ? (
+        <div className="mx-auto w-full max-w-5xl px-5 pt-4">
+          <Banner status="warning">
+            <div className="flex items-center gap-2">
+              <WifiOff aria-hidden className="size-4 shrink-0" />
+              <BannerTitle>You are offline. Changes cannot be saved until your connection returns.</BannerTitle>
+            </div>
+          </Banner>
+        </div>
+      ) : null}
+      <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 outline-none">
         <AttentionProvider value={attention}>
           <Outlet />
         </AttentionProvider>

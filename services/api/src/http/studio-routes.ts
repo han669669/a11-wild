@@ -184,31 +184,37 @@ export function studioRoutes(
   });
 
   routes.get("/api/taste", session, async (c) => {
+    const [allBrands, ownerCanon, ownerVersions, logEntries, swipeEntries, allProposals, learningEntries] = await Promise.all([
+      brands.brands(),
+      canon.get(),
+      canon.versions(),
+      tasteLog.list({ limit: 100 }),
+      swipe.search("", 100),
+      proposals.list(),
+      learning.list({ limit: LEARNING_SHOWN }),
+    ]);
+    const brandMap = new Map(allBrands.map((kit) => [kit.id, kit]));
+    const nameOf = (scope: CanonScope): string => {
+      if (scope.kind === "owner") return "Your taste";
+      if (scope.kind === "craft") return "Creative craft";
+      if (scope.kind === "performance") return "Performance";
+      return brandMap.get(scope.brandId ?? "")?.name ?? "A brand that was removed";
+    };
+    const scopes: CanonScope[] = [{ kind: "craft" }, { kind: "performance" }, ...allBrands.map((kit): CanonScope => ({ kind: "brand", brandId: kit.id }))];
+    const canons = (
+      await Promise.all(scopes.map(async (scope): Promise<ScopedCanon> => ({ scope, name: nameOf(scope), canon: await canon.get(scope), versions: await canon.versions(scope) })))
+    ).filter((entry) => entry.scope.kind !== "brand" || entry.canon.version > 0);
     const page: TastePage = {
-      canon: await canon.get(),
-      versions: await canon.versions(),
-      log: await tasteLog.list({ limit: 100 }),
-      swipe: await swipe.search("", 100),
-      canons: await scoped(),
-      proposals: await Promise.all((await proposals.list()).map(async (proposal) => ({ ...proposal, scopeName: await nameOf(proposal.scope), current: await canon.get(proposal.scope) }))),
-      learning: await Promise.all((await learning.list({ limit: LEARNING_SHOWN })).map(async (entry) => ({ ...entry, scopeName: await nameOf(entry.scope) }))),
+      canon: ownerCanon,
+      versions: ownerVersions,
+      log: logEntries,
+      swipe: swipeEntries,
+      canons,
+      proposals: await Promise.all(allProposals.map(async (proposal) => ({ ...proposal, scopeName: nameOf(proposal.scope), current: await canon.get(proposal.scope) }))),
+      learning: learningEntries.map((entry) => ({ ...entry, scopeName: nameOf(entry.scope) })),
     };
     return c.json(page);
   });
-
-  async function nameOf(scope: CanonScope): Promise<string> {
-    if (scope.kind === "owner") return "Your taste";
-    if (scope.kind === "craft") return "Creative craft";
-    if (scope.kind === "performance") return "Performance";
-    return (await brands.brands()).find((kit) => kit.id === scope.brandId)?.name ?? "A brand that was removed";
-  }
-
-  /** Craft and performance always, and each brand that has rules of its own. */
-  async function scoped(): Promise<ScopedCanon[]> {
-    const scopes: CanonScope[] = [{ kind: "craft" }, { kind: "performance" }, ...(await brands.brands()).map((kit): CanonScope => ({ kind: "brand", brandId: kit.id }))];
-    const all = await Promise.all(scopes.map(async (scope): Promise<ScopedCanon> => ({ scope, name: await nameOf(scope), canon: await canon.get(scope), versions: await canon.versions(scope) })));
-    return all.filter((entry) => entry.scope.kind !== "brand" || entry.canon.version > 0);
-  }
 
   routes.post("/api/taste/proposals/:id", ...ownerWrite, async (c) => {
     const body = DECIDE.safeParse(await c.req.json().catch(() => undefined));

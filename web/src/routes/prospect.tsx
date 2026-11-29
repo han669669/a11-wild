@@ -48,9 +48,9 @@ function Body({ page, done }: { page: ProspectPage; done: (page: ProspectPage) =
       <Candidates id={prospect.id} brand={prospect.brand} candidates={page.candidates} done={done} />
     </Section>
   ) : null;
-  const routeWrite = () => write({ action: "route", body: {} } as unknown as ProspectWrite);
-  const routeBusy = (busy as string | undefined) === "route";
-  const routeError = (failed as string | undefined) === "route" ? error : undefined;
+  const routeWrite = () => write({ action: "route" });
+  const routeBusy = busy === "route";
+  const routeError = failed === "route" ? error : undefined;
   const routeName = (channel: string) => ({ whatsapp: "WhatsApp", email: "Email", instagram: "Instagram", facebook: "Facebook", call: "Phone" })[channel] ?? "another way";
   const second = contact.others?.second;
   const secondNumber =

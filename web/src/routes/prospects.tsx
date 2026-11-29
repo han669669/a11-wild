@@ -1,5 +1,5 @@
 import { OUTREACH_STAGES, OUTREACH_TIERS, type OutreachCount, type OutreachNumbers, type OutreachStage, type OutreachTier, type ProspectRow } from "@a11-wild/shared";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { FIELD } from "@/components/canon-card";
 import { Loading } from "@/components/loading";
@@ -30,10 +30,25 @@ const PAGE = 50;
 /** Every brand of the list, the ones that wait for the owner first, with a search by name and three filters. The numbers of the campaign are folded below. */
 export function Prospects() {
   const [filter, setFilter] = useState<ViewFilter>({});
+  const [searchInput, setSearchInput] = useState("");
+  useEffect(() => {
+    const trimmed = searchInput.trim() || undefined;
+    const timer = window.setTimeout(() => {
+      setShown(PAGE);
+      setFilter((before) => (before.q === trimmed ? before : { ...before, q: trimmed }));
+    }, 200);
+    return () => window.clearTimeout(timer);
+  }, [searchInput]);
   const load = useCallback(() => api.prospects(filter), [filter]);
-  const { value: page, error } = useLoad(load);
+  const { value: page, error, signedOut, refreshing, reload } = useLoad(load);
   const [shown, setShown] = useState(PAGE);
   const set = (change: ViewFilter) => (setShown(PAGE), setFilter((before) => ({ ...before, ...change })));
+  const hasFilter = Boolean(searchInput.trim() || filter.tier || filter.sector || filter.stage || filter.tired);
+  const clearFilters = () => {
+    setSearchInput("");
+    setShown(PAGE);
+    setFilter({});
+  };
   // A stable sort: within one rank the brands keep the order of the list.
   const rows = page ? [...page.rows].sort((a, b) => rank(a) - rank(b)) : [];
   const first = rows.some((row) => rank(row) < WAITS.length);
@@ -43,14 +58,33 @@ export function Prospects() {
       <PageHeader title="Prospects" lead="Every brand of your list, without its number and address, which are on the brand's own page." />
       <OutreachTabs />
       {page === undefined ? (
-        <Loading error={error} />
+        <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
       ) : (
         <>
-          <Section title="Brands" count={page.rows.length} mark={first ? <span className="text-caption text-muted-foreground">Replies and the brands that wait for you are listed first</span> : null}>
-            <div className="mb-4 grid gap-3 sm:grid-cols-5">
+          {error ? (
+            <div className="mb-4">
+              <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
+            </div>
+          ) : null}
+          <Section
+            title="Brands"
+            count={page.rows.length}
+            mark={
+              <span className="flex flex-wrap items-center gap-3 text-caption text-muted-foreground">
+                {refreshing ? <span aria-live="polite">Updating…</span> : null}
+                {first ? <span>Replies and the brands that wait for you are listed first</span> : null}
+                {hasFilter ? (
+                  <Button type="button" variant="tertiary" size="compact" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : null}
+              </span>
+            }
+          >
+            <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
               <label className="grid gap-1.5 text-caption text-muted-foreground">
                 Search by name
-                <input type="search" value={filter.q ?? ""} onChange={(event) => set({ q: event.target.value })} className={`${FIELD} text-foreground`} />
+                <input type="search" value={searchInput} onChange={(event) => setSearchInput(event.target.value)} className={`${FIELD} text-foreground`} />
               </label>
               <Choice label="Ads running" value={filter.tier} options={OUTREACH_TIERS.map((count) => [count, `${count} ads running`])} onChange={(tier) => set({ tier: tier as OutreachTier | undefined })} />
               <Choice label="Sector" value={filter.sector} options={page.sectors.map((sector) => [sector, sector])} onChange={(sector) => set({ sector })} />

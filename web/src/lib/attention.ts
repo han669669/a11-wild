@@ -6,9 +6,11 @@ export interface AttentionState {
   value: Attention | undefined;
   /** A sentence, when the last read failed. */
   error: string | undefined;
+  /** Re-reads attention counts immediately (e.g. after an in-page write). */
+  refresh: () => void;
 }
 
-const AttentionContext = createContext<AttentionState>({ value: undefined, error: undefined });
+const AttentionContext = createContext<AttentionState>({ value: undefined, error: undefined, refresh: () => undefined });
 
 export const AttentionProvider = AttentionContext.Provider;
 export const useAttention = (): AttentionState => useContext(AttentionContext);

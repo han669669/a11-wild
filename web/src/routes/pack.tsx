@@ -1,5 +1,6 @@
 import { CHANGE_KINDS, COMMENT_MAX_CHARS, type ChangeKind, type ChangeRequest, type PackFormat, type PackView, type ShownComment, UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadType } from "@a11-wild/shared";
-import { type FormEvent, type ReactNode, useCallback, useState } from "react";
+import { Check, Copy } from "lucide-react";
+import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { useParams } from "react-router";
 import { FIELD } from "@/components/canon-card";
 import { Loading, OutLink } from "@/components/loading";
@@ -27,11 +28,19 @@ export const changeStatus = (change: ChangeRequest): string =>
 /** The address of the API for one pack behind a pack link. */
 export const packDoor = (token: string): string => `/api/pack/${encodeURIComponent(token)}`;
 
-/** The frame of a page a link opens: no sign-in, no menu, no bar. The first thing on it is the first ad. */
+/** The frame of a page a link opens: no sign-in, no menu, no bar. The first thing on it is the pack overview and first ad. */
 export function LinkPage({ children }: { children: ReactNode }) {
   return (
     <div className="reading min-h-dvh">
-      <main className="mx-auto max-w-[1000px] px-4 pt-5 pb-16">{children}</main>
+      <a
+        href="#pack-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-(--z-tooltip) focus:rounded-md focus:bg-primary focus:px-3 focus:py-1.5 focus:text-caption focus:text-primary-foreground"
+      >
+        Skip to ads
+      </a>
+      <main id="pack-content" tabIndex={-1} className="mx-auto max-w-[1000px] px-4 pt-5 pb-16 outline-none">
+        {children}
+      </main>
     </div>
   );
 }
@@ -49,12 +58,16 @@ export function TopLine({ brand, children }: { brand: string; children: ReactNod
 export function Pack() {
   const { token = "" } = useParams();
   const load = useCallback(() => api.pack(token), [token]);
-  const { value: pack, error } = useLoad(load);
+  const { value: pack, error, reload } = useLoad(load);
+
+  useEffect(() => {
+    document.title = pack ? `${pack.brand} · ${pack.product}` : "Ad pack";
+  }, [pack]);
 
   return (
     <LinkPage>
       {pack === undefined ? (
-        <Loading error={error && "This link does not open a pack. Ask your contact at the studio for the current link."} />
+        <Loading error={error && "This link does not open a pack. Ask your contact at the studio for the current link."} onRetry={() => void reload()} />
       ) : (
         <>
           <TopLine brand={pack.brand}>{[pack.product, `Version ${pack.version}`, pack.example ? "Example" : undefined].filter(Boolean).join(" · ")}</TopLine>
@@ -87,6 +100,7 @@ const unique = (items: string[]): string[] => [...new Set(items)];
  * `lead` is the short welcome under the ads; a page of several packs says it once.
  */
 export function PackBody({ pack, door, lead = true }: { pack: PackView; door: string; lead?: boolean }) {
+  const baseId = useId();
   const [added, setAdded] = useState<Shown[]>([]);
   const [large, setLarge] = useState<number>();
   const { download, failed } = useDownload(door);
@@ -100,9 +114,38 @@ export function PackBody({ pack, door, lead = true }: { pack: PackView; door: st
   const shown = large === undefined ? undefined : pack.ads[large];
   const format = shown?.formats.includes("jpg") ? "jpg" : shown?.formats[0];
 
+  const openRequestCount = comments.filter((c) => c.change && (c.change.status === "received" || c.change.status === "in_work")).length;
+
   return (
     <>
-      {pack.ads.map((ad, index) => (
+      {lead && !example ? (
+        <div className="my-4 rounded-xl border border-border bg-card px-4 py-3.5 text-caption">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-medium text-foreground">
+              {pack.ads.length} {pack.ads.length === 1 ? "ad ready" : "ads ready"}
+              {openRequestCount > 0 ? ` · ${openRequestCount} ${openRequestCount === 1 ? "change request" : "change requests"} open` : ""}
+            </p>
+            <nav aria-label="Pack sections" className="flex flex-wrap gap-3 text-caption">
+              <a href={`#${baseId}-launch-plan`} className="underline underline-offset-4 hover:text-foreground">
+                Launch plan
+              </a>
+              <a href={`#${baseId}-comments`} className="underline underline-offset-4 hover:text-foreground">
+                Comments
+              </a>
+              <a href={`#${baseId}-results`} className="underline underline-offset-4 hover:text-foreground">
+                Send results
+              </a>
+            </nav>
+          </div>
+          <p className="mt-1.5 text-muted-foreground">
+            1. Download each picture. 2. Copy the ad name and text straight into Meta Ads Manager. 3. Tap any picture to view full size. 4. Follow the launch plan below.
+          </p>
+        </div>
+      ) : null}
+      {pack.ads.map((ad, index) => {
+        const adRequests = comments.filter((comment) => comment.adName === ad.adName && comment.change);
+        const hasOpenRequest = adRequests.some((r) => r.change && (r.change.status === "received" || r.change.status === "in_work"));
+        return (
         <section key={ad.adName} aria-label={titleOf(ad)} className="my-4 grid gap-4 rounded-xl bg-card p-3 md:grid-cols-[minmax(0,380px)_minmax(0,1fr)] md:gap-7 md:p-4">
           <div>
             <button type="button" onClick={() => setLarge(index)} title="Look at it large" className={`${ZOOM} overflow-hidden`}>
@@ -113,33 +156,36 @@ export function PackBody({ pack, door, lead = true }: { pack: PackView; door: st
           </div>
           <div className="min-w-0 text-body">
             <h2 className="text-title font-semibold">{titleOf(ad)}</h2>
-            {ad.stage ? (
-              <p className="mt-1">
-                <span className="inline-block rounded-full bg-muted px-2.5 py-0.5 text-[13px] leading-5">{STAGES[ad.stage]}</span>
+            {ad.stage || hasOpenRequest ? (
+              <p className="mt-1 flex flex-wrap items-center gap-1.5">
+                {ad.stage ? <span className="inline-block rounded-full bg-muted px-2.5 py-0.5 text-[13px] leading-5">{STAGES[ad.stage]}</span> : null}
+                {hasOpenRequest ? <span className="inline-block rounded-full border border-border px-2.5 py-0.5 text-[13px] leading-5 font-medium">Change requested</span> : null}
               </p>
             ) : null}
             <Label hint="Paste it into Ads Manager exactly. It lets us match your results to this ad.">Ad name</Label>
-            <p>
+            <div className="flex flex-wrap items-center gap-2">
               <code className="rounded bg-muted px-1.5 py-px font-sans font-semibold break-all">{ad.adName}</code>
-            </p>
+              {example ? null : <CopyButton text={ad.adName} label="Ad name" />}
+            </div>
             <Label hint={'Pick one. The first 125 characters show before "See more".'}>Text above the picture</Label>
-            <Options items={ad.meta.variants.map((variant) => variant.primary)} />
+            <Options items={ad.meta.variants.map((variant) => variant.primary)} label="Primary text" copyable={!example} />
             <Label hint="Pick one.">Headline</Label>
-            <Options items={ad.meta.variants.map((variant) => variant.headline)} />
+            <Options items={ad.meta.variants.map((variant) => variant.headline)} label="Headline" copyable={!example} />
             <Label>Description and button</Label>
-            <Options items={ad.meta.variants.map((variant) => variant.description)} />
+            <Options items={ad.meta.variants.map((variant) => variant.description)} label="Description" copyable={!example} />
             <p>Button: {unique(ad.meta.variants.map((variant) => variant.cta)).join(" or ")}</p>
             <Label>Why we made this ad</Label>
             <p>{ad.why}</p>
             {example ? null : (
               <div className="mt-5 space-y-3">
-                <Changes requests={comments.filter((comment) => comment.adName === ad.adName && comment.change)} />
+                <Changes requests={adRequests} />
                 <AskForChange door={door} adName={ad.adName} onSent={add} />
               </div>
             )}
           </div>
         </section>
-      ))}
+        );
+      })}
       {large === undefined || !shown ? null : (
         <Viewer shots={pack.ads.map((ad) => ({ url: ad.viewUrl, alt: `The ad ${ad.adName}` }))} at={large} onAt={setLarge} onClose={() => setLarge(undefined)}>
           {failed === large ? <p className={NOTE}>The download did not start. Try again in a moment.</p> : null}
@@ -151,26 +197,17 @@ export function PackBody({ pack, door, lead = true }: { pack: PackView; door: st
         </Viewer>
       )}
       {example ? <p className="mt-4 text-caption text-muted-foreground">{example.note}</p> : null}
-      {lead && !example ? (
-        <>
-          <p className="mt-12 max-w-[60ch] text-title">Your ads are ready. Each one has the picture, the words to paste into Meta, and the reason we made it. Tap any picture to see it full size.</p>
-          <ol className="my-2 list-decimal space-y-1 pl-6 text-body">
-            <li>Download the picture.</li>
-            <li>Paste the text into Meta Ads Manager.</li>
-            <li>Copy the ad name exactly.</li>
-            <li>Follow the launch plan below.</li>
-          </ol>
-        </>
-      ) : null}
-      <Section title="Launch plan">
-        <Card>
-          <ol className="list-decimal space-y-1 pl-5 text-body">
-            {pack.launchPlan.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-        </Card>
-      </Section>
+      <div id={`${baseId}-launch-plan`}>
+        <Section title="Launch plan">
+          <Card>
+            <ol className="list-decimal space-y-1 pl-5 text-body">
+              {pack.launchPlan.map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+          </Card>
+        </Section>
+      </div>
       {facts.length > 0 ? (
         <Section title="Fact check">
           <p className="-mt-1 mb-3 text-body text-muted-foreground">Every claim in the ads, with the sentence and the page that prove it. Nothing here is guessed.</p>
@@ -194,13 +231,17 @@ export function PackBody({ pack, door, lead = true }: { pack: PackView; door: st
           </Card>
         </Section>
       ) : null}
-      <Section title={example ? "Example comments" : "Comments"}>
-        <Comments comments={comments.filter((comment) => !comment.change)} {...(example ? {} : { door, onSent: add })} />
-      </Section>
-      {example ? null : (
-        <Section title="Send your results">
-          <Results door={door} />
+      <div id={`${baseId}-comments`}>
+        <Section title={example ? "Example comments" : "Comments"}>
+          <Comments comments={comments.filter((comment) => !comment.change)} {...(example ? {} : { door, onSent: add })} />
         </Section>
+      </div>
+      {example ? null : (
+        <div id={`${baseId}-results`}>
+          <Section title="Send your results">
+            <Results door={door} />
+          </Section>
+        </div>
       )}
     </>
   );
@@ -225,15 +266,49 @@ function Label({ children, hint }: { children: ReactNode; hint?: string }) {
   );
 }
 
-/** The wordings to pick from, lettered. Two that are the same are one, and one alone has no letter. */
-function Options({ items }: { items: string[] }) {
+/** Subtle one-click copy button for Meta Ads Manager fields, with graceful fallback on restricted webviews. */
+function CopyButton({ text, label }: { text: string; label: string }) {
+  const [copied, setCopied] = useState(false);
+
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      toast.success(`${label} copied`, { id: "pack-copy" });
+      window.setTimeout(() => setCopied(false), 1800);
+    } catch {
+      toast.error("Could not copy automatically. Select the text to copy it.", { id: "pack-copy" });
+    }
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copy()}
+      aria-label={`Copy ${label}`}
+      className="inline-flex shrink-0 items-center gap-1 rounded-md border border-border bg-background px-2 py-0.5 text-[12px] leading-5 font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      {copied ? <Check aria-hidden className="size-3" /> : <Copy aria-hidden className="size-3" />}
+      {copied ? "Copied" : "Copy"}
+    </button>
+  );
+}
+
+/** The wordings to pick from, lettered, each with a one-click Copy button. */
+function Options({ items, label, copyable }: { items: string[]; label: string; copyable: boolean }) {
   const all = unique(items);
-  return all.map((item, index) => (
-    <p key={item} className="mb-1.5 whitespace-pre-wrap">
-      {all.length > 1 ? <b>{String.fromCharCode(65 + index)}. </b> : null}
-      {item}
-    </p>
-  ));
+  return all.map((item, index) => {
+    const letter = all.length > 1 ? String.fromCharCode(65 + index) : undefined;
+    return (
+      <div key={item} className="mb-2 flex items-start justify-between gap-2">
+        <p className="min-w-0 flex-1 whitespace-pre-wrap" dir="auto">
+          {letter ? <b>{letter}. </b> : null}
+          {item}
+        </p>
+        {copyable ? <CopyButton text={item} label={letter ? `${label} ${letter}` : label} /> : null}
+      </div>
+    );
+  });
 }
 
 /** Starts a download. The address is asked for at the click, so a page left open for a day still downloads. `failed` is the ad whose download did not start. */
@@ -283,7 +358,7 @@ function Changes({ requests, earlier = false }: { requests: Shown[]; earlier?: b
               <span className="font-medium">{request.change ? CHANGE_KIND[request.change.what] : null}</span>
               <span className="text-muted-foreground">{request.change ? changeStatus(request.change) : null}</span>
             </div>
-            <p className="mt-1 whitespace-pre-wrap break-words text-body">{request.text}</p>
+            <p className="mt-1 whitespace-pre-wrap break-words text-body" dir="auto">{request.text}</p>
             {earlier && request.adName ? <p className="mt-1 break-all font-mono text-muted-foreground">{request.adName}</p> : null}
           </li>
         ))}

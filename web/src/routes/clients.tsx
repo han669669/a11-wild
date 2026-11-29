@@ -1,10 +1,13 @@
 import { CHANGE_STATUSES, type ChangeStatus, type OwnerClient, type OwnerClientPack, type PackComment, type UploadTable } from "@a11-wild/shared";
 import { useCallback, useState } from "react";
+import { Link as RouterLink } from "react-router";
 import { Loading, OutLink } from "@/components/loading";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { Zoom } from "@/components/viewer";
 import { api, describeError } from "@/lib/api";
+import { useAttention } from "@/lib/attention";
 import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
@@ -20,11 +23,12 @@ const isOpen = (comment: PackComment) => comment.change !== undefined && (commen
  */
 export function Clients() {
   const load = useCallback(() => api.portal(), []);
-  const { value: loaded, error } = useLoad(load);
+  const { value: loaded, error, signedOut, reload } = useLoad(load);
+  const { refresh: refreshAttention } = useAttention();
   const [changed, setChanged] = useState<Record<string, PackComment>>({});
   const [failure, setFailure] = useState<string>();
 
-  if (loaded === undefined) return <Loading error={error && describeError(error)} />;
+  if (loaded === undefined) return <Loading error={error && describeError(error)} signedOut={signedOut} onRetry={() => void reload()} />;
   const clients: OwnerClient[] = loaded.map((client) => ({ ...client, packs: client.packs.map((pack) => ({ ...pack, comments: pack.comments.map((comment) => changed[comment.id] ?? comment) })) }));
   const waiting = clients.flatMap((client) => client.packs.flatMap((pack) => pack.comments.filter(isOpen).map((comment) => ({ client, pack, comment }))));
 
@@ -35,6 +39,7 @@ export function Clients() {
       setChanged((all) => ({ ...all, [comment.id]: comment }));
       const label = "hidden" in to ? (to.hidden ? "Comment hidden" : "Comment shown") : `Status set to ${STATUS_BUTTON[to.status]}`;
       toast.success(label, { id: `comment-${id}` });
+      refreshAttention();
     } catch (cause) {
       const msg = describeError(cause);
       setFailure(msg);
@@ -66,7 +71,15 @@ export function Clients() {
           </ul>
         </Section>
       ) : null}
-      <Section title="Clients" count={clients.length}>
+      <Section
+        title="Clients"
+        count={clients.length}
+        mark={
+          <RouterLink to="/packs" className="text-caption text-muted-foreground underline underline-offset-4 hover:text-foreground">
+            Full pack history and ad results
+          </RouterLink>
+        }
+      >
         {clients.length === 0 ? (
           <Empty>A brand appears here when it has a pack or a client link.</Empty>
         ) : (
@@ -81,6 +94,16 @@ export function Clients() {
                     <h3 className="text-body font-medium">
                       {pack.product} <span className="text-caption font-normal text-muted-foreground">version {pack.version}, {when(pack.at)}{pack.example ? " · example: it is on no client's page, and takes no comment and no file" : ""}</span>
                     </h3>
+                    {pack.ads.length > 0 ? (
+                      <ul className="mt-3 grid grid-cols-3 gap-2 sm:max-w-md">
+                        {pack.ads.map((ad) => (
+                          <li key={ad.adName}>
+                            <Zoom url={ad.viewUrl} alt={`The ad ${ad.adName}`} className="aspect-[4/5] w-full rounded-lg bg-(--tint) object-cover" />
+                            <p className="mt-1 truncate font-mono text-micro text-muted-foreground" title={ad.adName}>{ad.adName}</p>
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
                     {pack.example ? null : (
                       <>
                         <CommentList pack={pack} onMark={(id, to) => void mark(pack.packId, id, to)} />
@@ -174,8 +197,10 @@ function Link({ client }: { client: OwnerClient }) {
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      toast.success("Client link copied", { id: `client-link-copy-${client.brand.id}` });
     } catch {
       setCopied(false);
+      toast.error("Could not copy automatically. Select the link to copy it.", { id: `client-link-copy-${client.brand.id}` });
     }
   }
 

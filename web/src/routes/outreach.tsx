@@ -5,23 +5,28 @@ import { AdPicture, AdVerdict, BrandLine, CHANNELS, Failure, MessageCard, Outrea
 import { Card, PageHeader, Section, Step } from "@/components/page";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, type ProspectWrite } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useAttention } from "@/lib/attention";
 import { useLoad } from "@/lib/use-load";
 import { dayName, when } from "@/lib/when";
 
 /** What the owner does today, in his order. Every message is sent by hand; the page only records it. */
 export function Outreach() {
-  const { value: today, error, reload } = useLoad(api.outreachToday);
+  const { value: today, error, signedOut, reload } = useLoad(api.outreachToday);
+  const { refresh: refreshAttention } = useAttention();
 
   if (today === undefined) {
     return (
       <>
         <Header />
-        <Loading error={error} />
+        <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
       </>
     );
   }
-  const done = () => void reload();
+  const done = () => {
+    void reload();
+    refreshAttention();
+  };
 
   const sections: { title: string; lines: TodayLine[]; none: string; line: (line: TodayLine) => React.ReactNode }[] = [
     { title: "Replies that are owed an answer", lines: today.owed, none: "no reply waits for your answer", line: (line) => <Owed line={line} done={done} /> },
@@ -80,10 +85,26 @@ export function Outreach() {
         </Banner>
       )}
 
-      {open.map((section) => (
-        <Section key={section.title} title={section.title} count={section.lines.length}>
-          <Lines lines={section.lines} done={done}>{section.line}</Lines>
-        </Section>
+      {open.length > 1 ? (
+        <nav aria-label="Today's queues" className="mb-6 flex flex-wrap gap-2">
+          {open.map((section, idx) => (
+            <a
+              key={section.title}
+              href={`#outreach-queue-${idx}`}
+              className="rounded-full border border-border bg-card px-3 py-1 text-caption text-muted-foreground transition-colors hover:text-foreground"
+            >
+              {section.title} <span className="ml-1 font-medium text-foreground tabular-nums">{section.lines.length}</span>
+            </a>
+          ))}
+        </nav>
+      ) : null}
+
+      {open.map((section, idx) => (
+        <div key={section.title} id={`outreach-queue-${idx}`}>
+          <Section title={section.title} count={section.lines.length}>
+            <Lines lines={section.lines} done={done}>{section.line}</Lines>
+          </Section>
+        </div>
       ))}
       {open.length > 0 && rest.length > 0 ? <p className="mt-10 text-body text-muted-foreground">Nothing else today: {listOf(rest)}.</p> : null}
     </>
@@ -133,8 +154,8 @@ function RouteCheck({ line, done }: { line: TodayLine; done: () => void }) {
           variant="secondary"
           className={TAP}
           disabled={busy !== undefined}
-          loading={(busy as string | undefined) === "route"}
-          onClick={() => write({ action: "route", body: {} } as unknown as ProspectWrite)}
+          loading={busy === "route"}
+          onClick={() => write({ action: "route" })}
         >
           Use it
         </Button>

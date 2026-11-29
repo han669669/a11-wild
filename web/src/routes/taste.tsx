@@ -1,4 +1,4 @@
-import type { LearningRecord, ProposalView, TasteEntry } from "@a11-wild/shared";
+import type { CalibrationPage, LearningRecord, ProposalView, TasteEntry } from "@a11-wild/shared";
 import { useState } from "react";
 import { CanonCard, FIELD } from "@/components/canon-card";
 import { Loading, OutLink } from "@/components/loading";
@@ -7,10 +7,13 @@ import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
+
+const PLACES = ["first", "second", "third"];
 
 const KIND: Record<TasteEntry["kind"], { label: string; color: "green" | "amber" | "gray" }> = {
   pick: { label: "Picked", color: "green" },
@@ -25,19 +28,25 @@ const SURE: Record<LearningRecord["confidence"], string> = { low: "Not sure yet"
 
 export function Taste() {
   const isOwner = useMe().role === "owner";
-  const { value: taste, error, reload } = useLoad(api.taste);
+  const { value: taste, error, signedOut, reload } = useLoad(api.taste);
+  const { value: calibration } = useLoad(api.calibration);
+  const { refresh: refreshAttention } = useAttention();
 
   if (taste === undefined) {
     return (
       <>
         <Header />
-        <Loading error={error} />
+        <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
       </>
     );
   }
   const { canon, versions, log, swipe, canons, proposals, learning } = taste;
   const waiting = proposals.filter((proposal) => proposal.status === "proposed");
   const decided = proposals.filter((proposal) => proposal.status !== "proposed");
+  const reloadAll = async () => {
+    await reload();
+    refreshAttention();
+  };
 
   return (
     <>
@@ -54,11 +63,19 @@ export function Taste() {
           <ul className="grid gap-3">
             {waiting.map((proposal) => (
               <li key={proposal.id}>
-                <Proposal proposal={proposal} isOwner={isOwner} reload={reload} />
+                <Proposal proposal={proposal} isOwner={isOwner} reload={reloadAll} />
               </li>
             ))}
           </ul>
         </Section>
+      ) : null}
+
+      {calibration ? (
+        <div id="calibration">
+          <Section title="Critic calibration">
+            <CalibrationSummary picks={calibration.picks} />
+          </Section>
+        </div>
       ) : null}
 
       <Section title="What the studio works by">
@@ -190,6 +207,26 @@ export function Taste() {
 
 /** A canon in a few words, for its closed row. */
 const written = (canon: { version: number; savedAt: string }) => (canon.version === 0 ? "nothing written yet" : `version ${canon.version}, ${when(canon.savedAt)}`);
+
+function CalibrationSummary({ picks }: { picks: CalibrationPage["picks"] }) {
+  const { firstPlace, byPlace } = picks;
+  if (firstPlace.n === 0) {
+    return <Empty>No pick yet beside a critic rank. The critic ranks drafts before you pick, and its order stays hidden until you choose.</Empty>;
+  }
+  return (
+    <Card>
+      <p className="text-body">
+        You picked the critic's first place <strong className="font-semibold tabular-nums">{firstPlace.k}</strong> of <strong className="font-semibold tabular-nums">{firstPlace.n}</strong> times.
+      </p>
+      <p className="mt-1 text-caption text-muted-foreground">
+        {Object.entries(byPlace)
+          .map(([place, count]) => `Its ${PLACES[Number(place) - 1] ?? `place ${place}`}: ${count}`)
+          .join(" · ")}
+        {firstPlace.note ? ` · A ${firstPlace.note}.` : ""}
+      </p>
+    </Card>
+  );
+}
 
 function Header() {
   return (

@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { useAttention } from "@/lib/attention";
 import { toast } from "@/lib/toast";
 import { when } from "@/lib/when";
 import { useMe } from "@/lib/session";
@@ -14,6 +15,7 @@ type Action = "approve" | "revoke";
 
 export function Connections() {
   const isOwner = useMe().role === "owner";
+  const { refresh: refreshAttention } = useAttention();
   const [clients, setClients] = useState<ClientRecord[]>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState<string>();
@@ -22,9 +24,14 @@ export function Connections() {
   const mcpAddress = `${window.location.origin}/mcp`;
 
   async function copyAddress() {
-    await navigator.clipboard.writeText(mcpAddress);
-    setCopied(true);
-    window.setTimeout(() => setCopied(false), 2000);
+    try {
+      await navigator.clipboard.writeText(mcpAddress);
+      setCopied(true);
+      toast.success("MCP address copied", { id: "mcp-copy" });
+      window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      toast.error("Could not copy automatically. Select the address to copy it.", { id: "mcp-copy" });
+    }
   }
 
   const load = useCallback(async () => {
@@ -46,6 +53,7 @@ export function Connections() {
       const updated = await (action === "approve" ? api.approveClient(clientId) : api.revokeClient(clientId));
       setClients((list) => list?.map((client) => (client.clientId === clientId ? updated : client)));
       toast.success(action === "approve" ? "Connection approved" : "Connection revoked", { id: `client-${clientId}` });
+      refreshAttention();
     } catch (cause) {
       const msg = describeError(cause);
       setError(msg);

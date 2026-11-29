@@ -1,4 +1,4 @@
-import { useCallback } from "react";
+import { useCallback, useEffect } from "react";
 import { useParams } from "react-router";
 import { Loading } from "@/components/loading";
 import { Empty } from "@/components/page";
@@ -10,12 +10,16 @@ import { LinkPage, PackBody, PackLead, TopLine } from "./pack";
 export function Client() {
   const { token = "" } = useParams();
   const load = useCallback(() => api.client(token), [token]);
-  const { value: client, error } = useLoad(load);
+  const { value: client, error, reload } = useLoad(load);
+
+  useEffect(() => {
+    document.title = client ? `${client.brand} · Your ads` : "Your ads";
+  }, [client]);
 
   return (
     <LinkPage>
       {client === undefined ? (
-        <Loading error={error && "This link does not open a page. Ask your contact at the studio for the current link."} />
+        <Loading error={error && "This link does not open a page. Ask your contact at the studio for the current link."} onRetry={() => void reload()} />
       ) : (
         <>
           <TopLine brand={client.brand}>Your ads from a11 studio, newest first.</TopLine>

@@ -19,7 +19,7 @@ const UPLOAD_STATE = {
 } as const;
 
 export function Packs() {
-  const { value: packs, error } = useLoad(api.packs);
+  const { value: packs, error, signedOut, reload } = useLoad(api.packs);
 
   return (
     <>
@@ -28,7 +28,7 @@ export function Packs() {
         lead="What each client received: the ads under their names, the files they sent back and the results typed in from them."
       />
       {packs === undefined ? (
-        <Loading error={error} />
+        <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
       ) : packs.length === 0 ? (
         <Empty>No pack yet. Your agent makes one from a done batch, after you approve its Meta text.</Empty>
       ) : (

@@ -44,8 +44,27 @@ function byBatch(lines: SpendLine[]): Group[] {
 
 const nameOf = (group: Group) => (group.batchId ? `${group.campaign ? "Outreach batch" : "Batch"} ${group.batchId.slice(0, 8)}` : "Outside a batch");
 
+const pctOf = (used: number, cap: number): number => (cap > 0 ? Math.min(100, (used / cap) * 100) : 0);
+
+function CapBar({ used, cap, label }: { used: number; cap: number; label: string }) {
+  const pct = pctOf(used, cap);
+  const high = pct >= 80;
+  return (
+    <div className="mt-3">
+      <div className="h-1.5 overflow-hidden rounded-full bg-(--tint)" role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={cap} aria-valuenow={used}>
+        <div className={high ? "h-full bg-amber-600 dark:bg-amber-400" : "h-full bg-foreground"} style={{ width: `${pct}%` }} />
+      </div>
+      {high ? (
+        <p className="mt-1.5 text-caption font-medium text-amber-700 dark:text-amber-300">
+          Warning: {Math.round(pct)}% of cap used ({usd(used)} of {usd(cap)}).
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
 export function Spend() {
-  const { value: spend, error } = useLoad(api.spend);
+  const { value: spend, error, signedOut, reload } = useLoad(api.spend);
 
   return (
     <>
@@ -54,7 +73,7 @@ export function Spend() {
         lead="What the studio paid Parallel and fal this month, beside its caps."
       />
       {spend === undefined ? (
-        <Loading error={error} />
+        <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />
       ) : (
         <>
           <Card className="grid gap-6 sm:grid-cols-3">
@@ -62,9 +81,7 @@ export function Spend() {
             <Figure label="Monthly cap" value={usd(spend.monthCapUsd)} />
             <Figure label="Cap for one batch" value={usd(spend.batchCapUsd)} />
           </Card>
-          <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-(--tint)" role="progressbar" aria-label="Share of the monthly cap used" aria-valuemin={0} aria-valuemax={spend.monthCapUsd} aria-valuenow={spend.monthUsd}>
-            <div className="h-full bg-foreground" style={{ width: `${Math.min(100, (spend.monthUsd / spend.monthCapUsd) * 100)}%` }} />
-          </div>
+          <CapBar used={spend.monthUsd} cap={spend.monthCapUsd} label="Share of the monthly cap used" />
           <p className="mt-3 text-caption text-muted-foreground">Every paid call holds its price before it is sent, and a call that would pass a cap is refused.</p>
 
           <Section title="Outreach campaign">
@@ -73,6 +90,7 @@ export function Spend() {
               <Figure label="Campaign cap" value={usd(spend.campaign.capUsd)} />
               <Figure label="Cap for one outreach ad" value={usd(spend.campaign.batchCapUsd)} />
             </Card>
+            <CapBar used={spend.campaign.usd} cap={spend.campaign.capUsd} label="Share of the outreach campaign cap used" />
             <p className="mt-3 text-caption text-muted-foreground">Counted apart from the month: an outreach ad never spends from the monthly cap.</p>
           </Section>
 

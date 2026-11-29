@@ -163,32 +163,50 @@ export function Concepts() {
       })}
 
       {canPick && ids.length > 0 ? (
-        <Section title={`Your three (${ids.length} of ${PICKED})`}>
-          <Card>
-            <form onSubmit={save} className="grid gap-3">
-              {ids.map((ideaId) => (
-                <label key={ideaId} className="grid gap-1.5 text-caption text-muted-foreground">
-                  Why “{titleOf(ideaId)}”, in your own words
-                  <input value={chosen[ideaId]} onChange={(event) => setChosen((old) => ({ ...old, [ideaId]: event.target.value }))} className={`${FIELD} text-foreground`} required />
-                </label>
-              ))}
-              <div className="flex flex-wrap items-center gap-2">
-                <Button type="submit" size="compact" loading={saving} disabled={!ready}>
-                  Save my three concepts
-                </Button>
-                <Button type="button" variant="ghost" size="compact" onClick={() => setChosen({})}>
-                  Cancel
-                </Button>
-                {ids.length < PICKED ? <span className="text-caption text-muted-foreground">Choose {PICKED - ids.length} more.</span> : null}
-              </div>
-              {failure ? (
-                <Banner status="error">
-                  <BannerTitle>{failure}</BannerTitle>
-                </Banner>
-              ) : null}
-            </form>
-          </Card>
-        </Section>
+        <>
+          <div className="sticky bottom-4 z-(--z-sticky) my-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-background/95 px-4 py-3 shadow-lg backdrop-blur">
+            <p className="text-body font-medium tabular-nums">
+              {ids.length} of {PICKED} concepts selected
+              {ids.length < PICKED ? <span className="ml-2 font-normal text-muted-foreground">Choose {PICKED - ids.length} more</span> : null}
+            </p>
+            <div className="flex items-center gap-2">
+              <Button asChild size="compact" variant={ids.length === PICKED ? "primary" : "secondary"}>
+                <a href="#save-concepts">{ids.length === PICKED ? "Review and save" : "Jump to notes"}</a>
+              </Button>
+              <Button type="button" variant="ghost" size="compact" onClick={() => setChosen({})}>
+                Clear
+              </Button>
+            </div>
+          </div>
+          <div id="save-concepts">
+            <Section title={`Your three (${ids.length} of ${PICKED})`}>
+              <Card>
+                <form onSubmit={save} className="grid gap-3">
+                  {ids.map((ideaId) => (
+                    <label key={ideaId} className="grid gap-1.5 text-caption text-muted-foreground">
+                      Why “{titleOf(ideaId)}”, in your own words
+                      <input value={chosen[ideaId]} onChange={(event) => setChosen((old) => ({ ...old, [ideaId]: event.target.value }))} className={`${FIELD} text-foreground`} required />
+                    </label>
+                  ))}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="submit" size="compact" loading={saving} disabled={!ready}>
+                      Save my three concepts
+                    </Button>
+                    <Button type="button" variant="ghost" size="compact" onClick={() => setChosen({})}>
+                      Cancel
+                    </Button>
+                    {ids.length < PICKED ? <span className="text-caption text-muted-foreground">Choose {PICKED - ids.length} more.</span> : null}
+                  </div>
+                  {failure ? (
+                    <Banner status="error">
+                      <BannerTitle>{failure}</BannerTitle>
+                    </Banner>
+                  ) : null}
+                </form>
+              </Card>
+            </Section>
+          </div>
+        </>
       ) : null}
     </>
   );

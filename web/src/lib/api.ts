@@ -38,7 +38,7 @@ export type ProspectWrite =
   | { action: "pick"; body: { imageId: string } }
   | { action: "none"; body: { ownerSaid: string } }
   | { action: "words"; body: { imageId: string; ownerSaid: string } }
-  | { action: "answered" | "optout" | "choose"; body?: undefined };
+  | { action: "answered" | "optout" | "choose" | "route"; body?: undefined };
 
 export interface ProspectFilter {
   q?: string;

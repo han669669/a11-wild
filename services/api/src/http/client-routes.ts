@@ -112,7 +112,8 @@ export function clientRoutes(
 
   /** Every brand that has a pack or a client link, with what its client wrote and sent. */
   routes.get("/api/portal", ...ownerRead, async (c) => {
-    const [all, links] = await Promise.all([packs.all(), packs.clientLinks()]);
+    const [all, links, allBrands] = await Promise.all([packs.all(), packs.clientLinks(), brands.brands()]);
+    const brandMap = new Map(allBrands.map((kit) => [kit.id, kit]));
     const byBrand = new Map<string, OwnerClient["packs"]>();
     for (const link of links) byBrand.set(link.brandId, []);
     const shown = await Promise.all(
@@ -142,7 +143,8 @@ export function clientRoutes(
     const list = await Promise.all(
       [...byBrand].map(async ([brandId, ofBrand]): Promise<OwnerClient> => {
         const link = links.find((entry) => entry.brandId === brandId);
-        return { brand: { id: brandId, name: (await brands.brand(brandId)).name }, ...(link ? { link } : {}), packs: ofBrand };
+        const name = brandMap.get(brandId)?.name ?? (await brands.brand(brandId)).name;
+        return { brand: { id: brandId, name }, ...(link ? { link } : {}), packs: ofBrand };
       }),
     );
     return c.json({ clients: list.sort((a, b) => a.brand.name.localeCompare(b.brand.name)) });

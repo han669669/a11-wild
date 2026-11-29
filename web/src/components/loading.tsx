@@ -1,11 +1,23 @@
 import { Banner, BannerTitle } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
 
-/** What a page shows before its data is there: the failure in words, or that it is loading. */
-export function Loading({ error }: { error: string | undefined }) {
+/** What a page shows before its data is there: the failure in words (with retry or sign-in), or that it is loading. */
+export function Loading({ error, onRetry, signedOut }: { error: string | undefined; onRetry?: () => void; signedOut?: boolean }) {
   if (error) {
     return (
       <Banner status="error">
-        <BannerTitle>{error}</BannerTitle>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <BannerTitle>{error}</BannerTitle>
+          {signedOut ? (
+            <Button asChild size="compact" variant="secondary">
+              <a href="/auth/login">Sign in again</a>
+            </Button>
+          ) : onRetry ? (
+            <Button type="button" size="compact" variant="secondary" onClick={onRetry}>
+              Try again
+            </Button>
+          ) : null}
+        </div>
       </Banner>
     );
   }
