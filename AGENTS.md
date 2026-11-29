@@ -60,6 +60,10 @@ A private ad studio. An AI agent takes one brand and one product to three finish
 - **Outreach CRM updates.** Workbook updates are row-targeted only (never silently mass-overwrite unrelated drift) and always include a full-row diff report. Keep `pitch` and route notes in plain English with zero raw audit jargon (`docs/pitfalls-and-conventions.md`).
 - **Child sessions.** Clean up any child or subagent sessions (such as blind critics) as soon as their job is done.
 - **Fluid components** in `web/src/components/ui` and their helpers in `web/src/lib` stay as the registry ships them. Change them by adding them again from the registry.
+- **Testing (owner, 29-11-2026).**
+  - Never write unit tests after you write code.
+  - Highly prefer E2E tests as the sole testing mechanism (`npm run test:e2e`, plus full HTTP/MCP workflow tests and live probes). Use them to verify complex features work. At the end of E2E tests, produce a verifiable and repeatable artifact.
+  - If you must test a system in isolation (e.g. concurrency races, security boundaries, spend caps, infra checks), first write down all the ways it could fail, then write the code.
 
 ## 7. Workflow
 

@@ -10,3 +10,4 @@ coverage/
 __pycache__/
 .pytest_cache/
 cdk-outputs.json
+e2e-report/

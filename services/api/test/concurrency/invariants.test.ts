@@ -1,5 +1,7 @@
+import type { Idea } from "@a11-wild/shared";
 import { describe, expect, it } from "vitest";
 import { ClientApprovals } from "../../src/auth/clients.js";
+import { BatchStore } from "../../src/batch/store.js";
 import { OutreachSequence } from "../../src/outreach/sequence.js";
 import { OutreachStore } from "../../src/outreach/store.js";
 import { PackStore } from "../../src/pack/store.js";
@@ -269,5 +271,47 @@ describe("concurrency invariants", () => {
 
     expect(await approvals.approve("c-2")).toBeUndefined();
     expect(await approvals.get("c-2")).toBeUndefined();
+  });
+
+  it("BatchStore.extendBurst: rejects competing appends and reclaims stale claims after 60s", async () => {
+    const table = new MemoryTable();
+    let current = new Date("2026-11-29T10:00:00.000Z");
+    const batches = new BatchStore(table, () => current);
+    const idea = (id: string, title: string): Idea => ({
+      id,
+      title,
+      visual: "Table shot",
+      device: "Direct proof",
+      focalPoint: "Product",
+      elements: ["headline"],
+      references: [],
+      coverTest: { passed: true, note: "Distinctive" },
+      killTest: { passed: true, note: "Clear" },
+    });
+
+    const initial = [idea("idea-1", "One"), idea("idea-2", "Two")];
+    await batches.saveBurst("b-burst", initial, "owner@example.test");
+
+    // Two concurrent callers reading length=2 race to append a third concept; only one wins.
+    const results = await Promise.all([
+      batches.extendBurst("b-burst", [...initial, idea("idea-3", "First")], "owner@example.test", 2),
+      batches.extendBurst("b-burst", [...initial, idea("idea-3", "Second")], "owner@example.test", 2),
+    ]);
+    expect(results).toEqual([true, false]);
+    expect((await batches.burst("b-burst")).map((i) => i.title)).toEqual(["One", "Two", "First"]);
+
+    // An orphaned round claim from a crashed caller blocks immediate appends, then is reclaimed after 60s.
+    const afterFirst = await batches.burst("b-burst");
+    await table.put({
+      pk: "BATCH#b-burst",
+      sk: `BURST#AFTER#${afterFirst.length}`,
+      by: "owner@example.test",
+      at: current.toISOString(),
+    });
+    expect(await batches.extendBurst("b-burst", [...afterFirst, idea("idea-4", "Fourth")], "owner@example.test", 3)).toBe(false);
+
+    current = new Date(current.getTime() + 61_000);
+    expect(await batches.extendBurst("b-burst", [...afterFirst, idea("idea-4", "Fourth")], "owner@example.test", 3)).toBe(true);
+    expect((await batches.burst("b-burst")).map((i) => i.title)).toEqual(["One", "Two", "First", "Fourth"]);
   });
 });
