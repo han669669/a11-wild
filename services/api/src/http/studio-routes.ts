@@ -21,6 +21,9 @@ const PICK = z.strictObject({ ideaId: z.string().min(1).max(64), imageId: z.stri
 const SHOWCASE_UPLOAD = z.strictObject({ type: z.string().min(1).max(40), bytes: z.number().int().min(1).max(SHOWCASE_UPLOAD_MAX_BYTES) });
 const SHOWCASE_CREATE = z.strictObject({
   uploadId: z.string().min(1).max(64),
+  thumbUploadId: z.string().min(1).max(64).optional(),
+  width: z.number().int().min(1).max(16_000).optional(),
+  height: z.number().int().min(1).max(16_000).optional(),
   brand: z.string().trim().min(1).max(80),
   title: z.string().trim().min(1).max(200),
   why: z.string().trim().min(1).max(500),
@@ -131,6 +134,9 @@ export function studioRoutes(
     try {
       const created = await showcase.createItem({
         uploadId: body.data.uploadId,
+        ...(body.data.thumbUploadId ? { thumbUploadId: body.data.thumbUploadId } : {}),
+        ...(body.data.width !== undefined ? { width: body.data.width } : {}),
+        ...(body.data.height !== undefined ? { height: body.data.height } : {}),
         brand: body.data.brand,
         title: body.data.title,
         why: body.data.why,

@@ -31,6 +31,10 @@ export class ShowcaseService {
   constructor(private readonly deps: Deps) {}
 
   private async toItem(ref: Reference): Promise<ShowcaseItem> {
+    const [viewUrl, thumbUrl] = await Promise.all([
+      this.deps.pictures.viewUrl(ref.picture.key, SHOWCASE_LINK_SECONDS),
+      ref.thumb ? this.deps.pictures.viewUrl(ref.thumb.key, SHOWCASE_LINK_SECONDS) : undefined,
+    ]);
     return {
       id: ref.id,
       brand: ref.brand,
@@ -39,7 +43,10 @@ export class ShowcaseService {
       kinds: ref.kinds,
       ...(ref.loose ? { loose: true } : {}),
       ...(ref.order !== undefined ? { order: ref.order } : {}),
-      viewUrl: await this.deps.pictures.viewUrl(ref.picture.key, SHOWCASE_LINK_SECONDS),
+      viewUrl,
+      ...(thumbUrl ? { thumbUrl } : {}),
+      ...(ref.width !== undefined ? { width: ref.width } : {}),
+      ...(ref.height !== undefined ? { height: ref.height } : {}),
       addedAt: ref.addedAt,
     };
   }
@@ -90,6 +97,9 @@ export class ShowcaseService {
 
   async createItem(input: {
     uploadId: string;
+    thumbUploadId?: string;
+    width?: number;
+    height?: number;
     brand: string;
     title: string;
     why: string;
@@ -98,6 +108,9 @@ export class ShowcaseService {
     savedBy: string;
   }): Promise<ShowcaseItem> {
     if (!ID.test(input.uploadId)) throw new Refusal("This is not the id of an upload.");
+    if (input.thumbUploadId !== undefined && !ID.test(input.thumbUploadId)) {
+      throw new Refusal("This is not the id of a thumbnail upload.");
+    }
     const existing = await this.deps.references.all();
     if (existing.length >= REFERENCES_MAX) {
       throw new Refusal(`The studio keeps ${REFERENCES_MAX} best ads or fewer.`);
@@ -109,6 +122,18 @@ export class ShowcaseService {
     if (!kind || !isUploadType(kind.type)) {
       await this.deps.pictures.remove(inbox);
       throw new Refusal("This file is not a JPEG, PNG or WebP picture. Nothing of it was kept.");
+    }
+    let thumb: Reference["thumb"];
+    if (input.thumbUploadId) {
+      const thumbInbox = inboxKey(input.thumbUploadId);
+      const thumbBody = await this.deps.pictures.read(thumbInbox, SHOWCASE_UPLOAD_MAX_BYTES);
+      const thumbKind = thumbBody ? pictureType(thumbBody) : undefined;
+      if (thumbBody && thumbKind && isUploadType(thumbKind.type)) {
+        const thumbKey = `references/thumbs/${input.uploadId}.${thumbKind.ext}`;
+        await this.deps.pictures.put(thumbKey, thumbBody, thumbKind.type);
+        thumb = { key: thumbKey, sourceUrl: "owner:upload" };
+      }
+      await this.deps.pictures.remove(thumbInbox);
     }
     const key = `references/${input.uploadId}.${kind.ext}`;
     await this.deps.pictures.put(key, body, kind.type);
@@ -122,6 +147,8 @@ export class ShowcaseService {
       ...(input.loose ? { loose: true } : {}),
       order: minOrder - 1,
       picture: { key, sourceUrl: "owner:upload" },
+      ...(thumb ? { thumb } : {}),
+      ...(input.width !== undefined && input.height !== undefined ? { width: input.width, height: input.height } : {}),
       savedBy: input.savedBy,
     });
     return this.toItem(saved);
@@ -140,6 +167,9 @@ export class ShowcaseService {
     if (!removed) return false;
     if (removed.picture.key.startsWith("references/")) {
       await this.deps.pictures.remove(removed.picture.key);
+    }
+    if (removed.thumb?.key.startsWith("references/")) {
+      await this.deps.pictures.remove(removed.thumb.key);
     }
     return true;
   }

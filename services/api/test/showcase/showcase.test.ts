@@ -130,4 +130,43 @@ describe("owner showcase", () => {
     expect(res.status).toBe(400);
     expect(await studio.deps.studio.references.count()).toBe(0);
   });
+
+  it("stores an optional grid thumbnail and dimensions and removes the thumbnail on delete", async () => {
+    const studio = await createStudio();
+    const cookie = await sessionCookie(studio);
+    const post = (path: string, body: unknown) =>
+      studio.app.request(path, {
+        method: "POST",
+        headers: { cookie, origin: studio.deps.config.publicOrigin, "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+
+    const origUp = (await json(await post("/api/showcase/upload", { type: "image/jpeg", bytes: JPEG.byteLength }))) as { uploadId: string };
+    const thumbUp = (await json(await post("/api/showcase/upload", { type: "image/png", bytes: PNG.byteLength }))) as { uploadId: string };
+    await studio.pictures.put(`outreach/inbox/showcase/${origUp.uploadId}`, JPEG, "image/jpeg");
+    await studio.pictures.put(`outreach/inbox/showcase/${thumbUp.uploadId}`, PNG, "image/png");
+
+    const createdRes = await post("/api/showcase/items", {
+      uploadId: origUp.uploadId,
+      thumbUploadId: thumbUp.uploadId,
+      width: 1536,
+      height: 1920,
+      brand: "WonGi",
+      title: "Penguin crisp",
+      why: "High contrast.",
+      kinds: ["v2"],
+    });
+    expect(createdRes.status).toBe(201);
+    const created = (await json(createdRes)) as { id: string; viewUrl: string; thumbUrl?: string; width?: number; height?: number };
+    expect(created.thumbUrl).toContain(`references/thumbs/${origUp.uploadId}.png`);
+    expect(created.width).toBe(1536);
+    expect(created.height).toBe(1920);
+
+    const del = await studio.app.request(`/api/showcase/items/${created.id}`, {
+      method: "DELETE",
+      headers: { cookie, origin: studio.deps.config.publicOrigin },
+    });
+    expect(del.status).toBe(200);
+    expect(await studio.pictures.read(`references/thumbs/${origUp.uploadId}.png`, 1024)).toBeUndefined();
+  });
 });

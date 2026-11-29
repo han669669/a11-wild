@@ -3,6 +3,8 @@ import { type KeyboardEvent, type MouseEvent, type ReactNode, type TouchEvent, u
 export interface Shot {
   url: string;
   alt: string;
+  /** Optional cached thumbnail shown instantly while the full-resolution `url` loads. */
+  poster?: string;
 }
 
 /** The dark behind a large picture, without its last number: how see-through it is. */
@@ -131,7 +133,8 @@ export function Viewer({ shots, at, onAt, onClose, children }: { shots: Shot[]; 
     const row = track.current;
     if (!row) return undefined;
     const box = row.getBoundingClientRect();
-    const picture = row.children[Math.round(row.scrollLeft / (row.clientWidth || 1))]?.querySelector("img") ?? null;
+    const slide = row.children[Math.round(row.scrollLeft / (row.clientWidth || 1))];
+    const picture = slide?.querySelector<HTMLImageElement>("img[data-viewer-image]") ?? slide?.querySelector("img") ?? null;
     return { row, picture, box, midX: box.left + box.width / 2, midY: box.top + box.height / 2 };
   }
   // Drawn straight on the picture, as the pull down is. While a picture is drawn in, or two fingers are on it, the track does not move.
@@ -407,11 +410,24 @@ export function Viewer({ shots, at, onAt, onClose, children }: { shots: Shot[]; 
     >
       <div ref={sheet} className="relative size-full">
         <div ref={track} onScroll={scrolled} className="flex h-full touch-pan-x snap-x snap-mandatory overflow-x-auto overflow-y-hidden overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-          {shots.map((shot, index) => (
-            <div key={`${shot.url}-${index}`} onClick={beside} className="relative h-full flex-[0_0_100%] snap-center snap-always overflow-hidden">
-              <img src={shot.url} alt={shot.alt} referrerPolicy="no-referrer" loading={index === at ? undefined : "lazy"} className="pointer-events-none absolute inset-0 size-full object-contain" />
-            </div>
-          ))}
+          {shots.map((shot, index) => {
+            const near = Math.abs(index - at) <= 1;
+            return (
+              <div key={`${shot.url}-${index}`} onClick={beside} className="relative h-full flex-[0_0_100%] snap-center snap-always overflow-hidden">
+                {shot.poster && near ? (
+                  <img src={shot.poster} alt="" aria-hidden referrerPolicy="no-referrer" className="pointer-events-none absolute inset-0 size-full object-contain" />
+                ) : null}
+                <img
+                  data-viewer-image
+                  src={near || !shot.poster ? shot.url : shot.poster}
+                  alt={shot.alt}
+                  referrerPolicy="no-referrer"
+                  loading={near ? undefined : "lazy"}
+                  className="pointer-events-none absolute inset-0 size-full object-contain"
+                />
+              </div>
+            );
+          })}
         </div>
         {many ? (
           <span aria-live="polite" className="absolute top-5 left-4 z-10 rounded-full bg-[rgba(20,12,7,.62)] px-3 py-1.5 text-[14px] leading-none font-semibold">

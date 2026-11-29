@@ -1105,6 +1105,11 @@ export interface Reference {
   /** Display order in the owner's showcase (lower comes first). */
   order?: number;
   picture: PictureRef;
+  /** Optional smaller WebP grid thumbnail for fast mobile loading. */
+  thumb?: PictureRef;
+  /** Intrinsic pixel dimensions of the ad, used to reserve grid space before load. */
+  width?: number;
+  height?: number;
   addedAt: string;
   savedBy: string;
 }
@@ -1576,6 +1581,10 @@ export interface ShowcaseItem {
   loose?: boolean;
   order?: number;
   viewUrl: string;
+  /** Smaller WebP grid thumbnail when available; full-res `viewUrl` loads on tap. */
+  thumbUrl?: string;
+  width?: number;
+  height?: number;
   addedAt: string;
 }
 

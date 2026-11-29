@@ -88,10 +88,26 @@ export const api = {
     type: ShowcaseUploadType,
     meta: { brand: string; title: string; why: string; kinds: BatchKind[]; loose?: boolean },
   ) => {
+    const thumb = await makeShowcaseThumbnail(file);
     const { uploadId, putUrl } = await send<{ uploadId: string; putUrl: string }>("/api/showcase/upload", { type, bytes: file.size });
     const sent = await fetch(putUrl, { method: "PUT", headers: { "content-type": type }, body: file, referrerPolicy: "no-referrer" });
     if (!sent.ok) throw new ApiError(sent.status, "upload_failed", "The picture did not arrive. Try again in a moment.");
-    return send<ShowcaseItem>("/api/showcase/items", { uploadId, ...meta });
+    let thumbUploadId: string | undefined;
+    if (thumb?.blob) {
+      try {
+        const up = await send<{ uploadId: string; putUrl: string }>("/api/showcase/upload", { type: thumb.type, bytes: thumb.blob.size });
+        const thumbSent = await fetch(up.putUrl, { method: "PUT", headers: { "content-type": thumb.type }, body: thumb.blob, referrerPolicy: "no-referrer" });
+        if (thumbSent.ok) thumbUploadId = up.uploadId;
+      } catch {
+        // Non-fatal: the full-resolution ad still works if thumbnail generation or upload fails.
+      }
+    }
+    return send<ShowcaseItem>("/api/showcase/items", {
+      uploadId,
+      ...(thumbUploadId ? { thumbUploadId } : {}),
+      ...(thumb ? { width: thumb.width, height: thumb.height } : {}),
+      ...meta,
+    });
   },
   updateShowcaseItem: (id: string, patch: { brand?: string; title?: string; why?: string; kinds?: BatchKind[]; loose?: boolean }) =>
     request<ShowcaseItem>(`/api/showcase/items/${encodeURIComponent(id)}`, {
@@ -154,6 +170,46 @@ export const api = {
   uploadTable: (packId: string, id: string) => request<UploadTable>(`/api/packs/${encodeURIComponent(packId)}/uploads/${encodeURIComponent(id)}/table`),
   logout: () => post<{ redirect: string }>("/auth/logout"),
 };
+
+const THUMB_MAX_WIDTH = 640;
+
+/** Builds a lightweight 640px WebP grid thumbnail and reads intrinsic dimensions in-browser; returns undefined if unavailable. */
+async function makeShowcaseThumbnail(file: File): Promise<{ blob?: Blob; type: ShowcaseUploadType; width: number; height: number } | undefined> {
+  if (typeof document === "undefined" || typeof URL === "undefined" || typeof URL.createObjectURL !== "function") return undefined;
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const node = new Image();
+      node.onload = () => resolve(node);
+      node.onerror = () => reject(new Error("decode_failed"));
+      node.src = objectUrl;
+    });
+    const width = img.naturalWidth;
+    const height = img.naturalHeight;
+    if (width <= 0 || height <= 0) return undefined;
+    const targetW = Math.min(width, THUMB_MAX_WIDTH);
+    const targetH = Math.max(1, Math.round((height * targetW) / width));
+    const canvas = document.createElement("canvas");
+    canvas.width = targetW;
+    canvas.height = targetH;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return { type: "image/webp", width, height };
+    ctx.drawImage(img, 0, 0, targetW, targetH);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob((out) => resolve(out), "image/webp", 0.84));
+    if (blob && blob.size > 0 && blob.type === "image/webp") {
+      return { blob, type: "image/webp", width, height };
+    }
+    const jpeg = await new Promise<Blob | null>((resolve) => canvas.toBlob((out) => resolve(out), "image/jpeg", 0.84));
+    if (jpeg && jpeg.size > 0) {
+      return { blob: jpeg, type: "image/jpeg", width, height };
+    }
+    return { type: "image/webp", width, height };
+  } catch {
+    return undefined;
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
 
 /** A sentence for the person, from whatever went wrong. */
 export function describeError(error: unknown): string {

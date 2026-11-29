@@ -222,7 +222,7 @@ export function Showcase() {
                       poster={page.reel.posterUrl}
                       controls={reelStarted}
                       playsInline
-                      preload="metadata"
+                      preload="none"
                       onPlay={() => setReelStarted(true)}
                       className="h-full w-full object-cover"
                     />
@@ -349,8 +349,13 @@ export function Showcase() {
                           aria-label={`Open ${item.brand}: ${item.title}`}
                         >
                           <img
-                            src={item.viewUrl}
+                            src={item.thumbUrl ?? item.viewUrl}
                             alt={`${item.brand} — ${item.title}`}
+                            width={item.width}
+                            height={item.height}
+                            style={item.width && item.height ? { aspectRatio: `${item.width} / ${item.height}` } : undefined}
+                            loading={idx < 8 ? "eager" : "lazy"}
+                            fetchPriority={idx < 4 ? "high" : "auto"}
                             decoding="async"
                             className="block h-auto w-full"
                           />
@@ -471,7 +476,7 @@ export function Showcase() {
       {/* Full-screen swipe + pinch-zoom viewer */}
       {viewer?.kind === "ads" && visible[viewer.at] ? (
         <Viewer
-          shots={visible.map((item) => ({ url: item.viewUrl, alt: `${item.brand} — ${item.title}` }))}
+          shots={visible.map((item) => ({ url: item.viewUrl, poster: item.thumbUrl, alt: `${item.brand} — ${item.title}` }))}
           at={viewer.at}
           onAt={(at) => setViewer({ kind: "ads", at })}
           onClose={() => setViewer(null)}
