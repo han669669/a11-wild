@@ -870,6 +870,57 @@ describe("repairs, the finish and the food crop", () => {
     expect(finalLogo.value.image).toMatchObject({ kind: "typeset", fromId: finished.value.image.id, rootId: final.id });
     expect(studio.pixels.events.at(-1)!.input).toMatchObject({ logoKey: "brands/b/logo.png", logoWidth: 0.22, logoTop: 0.05, logoColour: "FFFFFF", renderKey: finished.value.image.key });
   });
+
+  it("compares a final against its picked draft with pick_check, saving D12 on failure and prepending FINAL_RULES on final render", async () => {
+    let pickPasses = false;
+    await start((event) =>
+      event.tool === "pick_check"
+        ? pickPasses
+          ? { ok: true, passed: true, line: "pick_check: changed 0.4% of the picture (correlation 0.996) — PASS at 5%" }
+          : { ok: true, passed: false, line: "pick_check: changed 37.3% of the picture (correlation 0.408) — FAIL at 5%" }
+        : { ok: true },
+    );
+    const skeletonId = (await skeleton()).value.image.id as string;
+    const draftSent = await callTool(studio, "render_submit", { ...rules, batchId, ideaId: "idea-1", kind: "draft", prompt: SCENE, fromId: skeletonId });
+    const draftId = (await callTool(studio, "render_status", { batchId, renderId: draftSent.value.id })).value.image.id as string;
+    expect(await run("pick_check", { imageId: draftId })).toEqual(refused(/measures a final/));
+
+    // A draft still requires a scene prompt, while a final accepts no prompt and prepends FINAL_RULES.
+    const noPromptDraft = await callTool(studio, "render_submit", { ...rules, batchId, ideaId: "idea-1", kind: "draft" });
+    expect(noPromptDraft).toEqual(refused(/Describe the scene/));
+
+    const batch = await studio.services.batches.get(batchId);
+    await studio.table.put({ pk: "BATCH", sk: batch.id, ...batch, state: "waiting_pick" });
+    await studio.services.checks.save(batchId, draftId, []);
+    await studio.services.checks.measure(batchId, draftId, "pack_check", null);
+    await studio.services.picks.save(batchId, { ideaId: "idea-1", imageId: draftId, ownerSaid: "this one", by: "owner@example.com" });
+
+    const sent = await callTool(studio, "render_submit", { ...rules, batchId, ideaId: "idea-1", kind: "final", fromId: draftId });
+    expect(sent.ok).toBe(true);
+    const falPrompt = (studio.fal.submits().at(-1)?.body as { prompt?: string })?.prompt ?? "";
+    expect(falPrompt).toMatch(/^A final is not a new picture\./);
+    const finalImage = (await callTool(studio, "render_status", { batchId, renderId: sent.value.id })).value.image;
+    const draftImage = await studio.services.images.get(batchId, draftId);
+
+    // Failed pick_check saves D12 (not D11) and passes the picked draft's key + final's key.
+    const failed = await run("pick_check", { imageId: finalImage.id });
+    expect(failed.value).toMatchObject({ status: "done", passed: false });
+    expect(studio.pixels.events.at(-1)!.input).toEqual({ draftKey: draftImage.key, renderKey: finalImage.key });
+    const afterFail = await studio.services.checks.get(batchId, finalImage.id);
+    expect(afterFail?.items).toEqual([{ code: "D12", tool: "pick_check", note: "pick_check: changed 37.3% of the picture (correlation 0.408) — FAIL at 5%" }]);
+
+    // A later pass clears D12.
+    pickPasses = true;
+    const passed = await run("pick_check", { imageId: finalImage.id });
+    expect(passed.value).toMatchObject({ status: "done", passed: true });
+    expect((await studio.services.checks.get(batchId, finalImage.id))?.items).toEqual([]);
+
+    // A repair made to the picked draft after the final was rendered does not shift the final's baseline.
+    studio.clock.now = new Date(studio.clock.now.getTime() + 1000);
+    await studio.services.images.add({ batchId, kind: "swap", ideaId: "idea-1", fromId: draftId, rootId: draftId, key: `batches/${batchId}/repairs/post-final.png` });
+    await run("pick_check", { imageId: finalImage.id });
+    expect(studio.pixels.events.at(-1)!.input).toEqual({ draftKey: draftImage.key, renderKey: finalImage.key });
+  });
 });
 
 describe("the board before the drafts", () => {

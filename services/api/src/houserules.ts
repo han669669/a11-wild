@@ -6,7 +6,7 @@ import type { BatchKind } from "@a11-wild/shared";
  * Change the text only with the owner's say, add a line to docs/decisions.md,
  * and raise RULES_VERSION so that every client reads the rules again.
  */
-export const RULES_VERSION = "2026-11-26.3";
+export const RULES_VERSION = "2026-11-29.1";
 
 /** `main` runs the batch. `writer` writes the ideas and the words. `art_director` makes and checks the pictures. `critic` judges blind. */
 export const RULE_ROLES = ["main", "writer", "art_director", "critic"] as const;
@@ -269,7 +269,7 @@ export const HOUSE_RULES: readonly HouseRule[] = [
   {
     id: "measure-again",
     roles: MAKERS,
-    text: "Measure every draft and every final again: the shape against the pack photo (pack_check, 2%), the cap on the body centre within 1% (cap_check), and every printed word against the pack photo. A final that needs more than one repair is drafted again with a simpler scene.",
+    text: "Measure every draft and every final again: the shape against the pack photo (pack_check, 2%), the cap on the body centre within 1% (cap_check), and every printed word against the pack photo. On every final (and after any repair of a final), also run pick_check to verify it kept the picked draft's scene (<= 5% changed area, >= 0.85 correlation, D12); the studio adds its own repaint instruction to every final render so you do not need to rewrite the scene prompt. In a client batch, if a final fails pick_check, render it again from the picked draft, and if it still needs more than one repair, return to the draft stage with a simpler scene. In an outreach batch, a pick_check fail warns the owner beside the ad.",
   },
   {
     id: "first-glance",

@@ -14,7 +14,7 @@ import { log } from "../log.js";
 import type { MadeCount } from "../made/count.js";
 import { NotBilledError, type SpendLedger } from "../spend/ledger.js";
 import { toMicro, toUsd } from "../spend/money.js";
-import { renderRules, wordsAsked } from "./prompt-guard.js";
+import { FINAL_RULES, renderRules, wordsAsked } from "./prompt-guard.js";
 import { publicRender, type RenderStore, type StoredRender } from "./store.js";
 
 export const DRAFTS_PER_IDEA = 3;
@@ -81,7 +81,7 @@ export interface RenderRequest {
   batchId: string;
   ideaId: string;
   kind: RenderKind;
-  prompt: string;
+  prompt?: string;
   /** A draft's skeleton, or the picked draft of a final. */
   fromId?: string;
   /** A draft of a concept ad: which of the direction's three drafts it is. */
@@ -171,7 +171,11 @@ export class RenderService {
     const { batches, brands, images, renders, ledger, fal, pictures, finals } = this.deps;
     let batch = await batches.get(input.batchId);
     if (batch.format !== "static_4x5") throw new Refusal("This batch ends with a text spec: the studio renders a static 4:5 picture only.");
-    const asked = wordsAsked(input.prompt);
+    const note = input.prompt?.trim() ?? "";
+    if (input.kind !== "final" && note.length < 20) {
+      throw new Refusal("Describe the scene in plain words (at least 20 characters).");
+    }
+    const asked = note ? wordsAsked(note) : undefined;
     if (asked) {
       throw new Refusal(`R16: a picture carries the brand logo and no words. This prompt asks for words in the picture ("${asked}"). Describe the scene only. The studio adds the no-words rule itself, and the logo is the one mark.`);
     }
@@ -334,9 +338,15 @@ export class RenderService {
       if (input.kind === "rough") await renders.releaseRough(batch.id, idea.id);
       throw error;
     }
+    const sentPrompt =
+      input.kind === "final"
+        ? note
+          ? `${FINAL_RULES}\n\n${note}\n\n${renderRules(batch.kind)}`
+          : `${FINAL_RULES}\n\n${renderRules(batch.kind)}`
+        : `${note}\n\n${renderRules(batch.kind)}`;
     try {
       const referenceUrls = await Promise.all(keys.map((key) => pictures.viewUrl(key, REFERENCE_LINK_SECONDS)));
-      job = await fal.submit({ kind: input.kind, prompt: `${input.prompt.trim()}\n\n${renderRules(batch.kind)}`, referenceUrls });
+      job = await fal.submit({ kind: input.kind, prompt: sentPrompt, referenceUrls });
     } catch (error) {
       // Only a sure refusal gives the money back. Any other failure may still be billed, and a rough that may be billed keeps its place.
       if (error instanceof NotBilledError) await ledger.release(reservation);
@@ -347,7 +357,7 @@ export class RenderService {
       batchId: batch.id,
       ideaId: idea.id,
       kind: input.kind,
-      prompt: input.prompt.trim(),
+      prompt: note || FINAL_RULES,
       ...(from ? { fromId: from.id } : {}),
       ...(rough ? { roughId: rough.id } : {}),
       ...(directionVersion !== undefined && input.draft !== undefined ? { draft: input.draft, directionVersion } : {}),

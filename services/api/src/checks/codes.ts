@@ -16,6 +16,7 @@ export const CHECK_CODES: Record<CheckCode, string> = {
   D9: "Print that does not sit on the product. Each printed line matches the real packshot: crisp, the same weight, rising with the face it is on.",
   D10: "Pasted product light. The product's highlights, shade and reflections come from the scene's own light, with a contact shadow that agrees with the other shadows.",
   D11: "Product drawn wrong. The shape matches the packshot (pack_check, 2%), the cap or neck sits on the centre of the body (cap_check, 1% of the body width), and every printed word stays readable at phone size.",
+  D12: "Final differs from the picked draft. The full-size picture keeps the picked draft's scene, product placement, props, backdrop and crop (pick_check, 5% changed area, 0.85 correlation).",
   F1: "Scale. Every pack, product and prop keeps its real size next to the others.",
   F2: "A prop that does not earn its place. The one object that is the idea, and at most one natural companion.",
   F3: "Cheap or stock prop. Props match the brand's level.",

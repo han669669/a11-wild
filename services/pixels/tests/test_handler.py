@@ -491,6 +491,30 @@ class Repairs(unittest.TestCase):
         self.assertTrue(np.abs(opened[320:420, 130:270] - np.asarray(pad).astype(int)[320:420, 130:270]).max() <= 12)  # the real label, not the model's
         self.assertIn("realFrom", self.job("pack_open", paddedKey="batches/b1/pack_pads/pad.png", renderKey="batches/b1/drafts/edit.png", strip=[130, 139])["error"])
 
+    def test_pick_check_passes_matching_final_and_fails_drifted_final(self):
+        base = np.full((1280, 1024, 3), (242, 236, 226), np.uint8)
+        base[380:1020, 260:760] = (180, 60, 45)
+        self.store.add("batches/b1/drafts/d1.png", Image.fromarray(base))
+        self.store.add("batches/b1/finals/good.png", Image.fromarray(base).resize((1536, 1920), Image.Resampling.LANCZOS))
+        passed = self.job("pick_check", draftKey="batches/b1/drafts/d1.png", renderKey="batches/b1/finals/good.png")
+        self.assertTrue(passed["ok"], passed)
+        self.assertTrue(passed["passed"], passed)
+        self.assertIn("PASS at 5%", passed["line"])
+
+        drifted = base.copy()
+        drifted[80:520, 60:520] = (40, 120, 60)
+        drifted[800:1200, 600:960] = (60, 70, 150)
+        self.store.add("batches/b1/finals/bad.png", Image.fromarray(drifted))
+        failed = self.job("pick_check", draftKey="batches/b1/drafts/d1.png", renderKey="batches/b1/finals/bad.png")
+        self.assertTrue(failed["ok"], failed)
+        self.assertFalse(failed["passed"], failed)
+        self.assertIn("FAIL at 5%", failed["line"])
+
+        self.store.add("batches/b1/finals/wide.png", Image.new("RGB", (800, 600), (240, 240, 240)))
+        wrong_ratio = self.job("pick_check", draftKey="batches/b1/drafts/d1.png", renderKey="batches/b1/finals/wide.png")
+        self.assertFalse(wrong_ratio["ok"])
+        self.assertIn("4:5", wrong_ratio["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

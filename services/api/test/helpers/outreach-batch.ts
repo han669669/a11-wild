@@ -41,6 +41,8 @@ export async function outreachBatch(studio: Studio, prospectId: string, options:
   if (options.upTo === "picked") return batchId;
   const final = await render("idea-1", "final", first);
   await check(final, options.items);
+  const picked = await callTool(studio, "pick_check", { batchId, imageId: final });
+  await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
   const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final });
   await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
   if (options.done !== false) await callTool(studio, "batch_done", { batchId });

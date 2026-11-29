@@ -253,6 +253,18 @@ export class PixelService {
     return this.start("cap_check", input.batchId, { box: input.box, split: input.split, ...(input.pack ? { pack: input.pack } : {}), renderKey: image.key }, { imageId: image.id });
   }
 
+  async pickCheck(input: { batchId: string; imageId: string }): Promise<PixelView> {
+    const image = await this.rendered(input.batchId, input.imageId);
+    const all = await this.deps.images.list(input.batchId);
+    const root = image.rootId ? await this.deps.images.get(input.batchId, image.rootId) : image;
+    if (root.kind !== "final" || !root.fromId) {
+      throw new Refusal("pick_check measures a final (or its repair) against the draft the owner picked.");
+    }
+    const draft = await this.deps.images.get(input.batchId, root.fromId);
+    const picked = countedOf(draft, all.filter((entry) => entry.createdAt <= root.createdAt));
+    return this.start("pick_check", input.batchId, { draftKey: picked.key, renderKey: image.key }, { imageId: image.id });
+  }
+
   /** What the skeleton of a picture was made with, through its draft when the picture is a final or a repair. */
   private async skeletonContext(batchId: string, image: BatchImage): Promise<SkeletonContext> {
     const { batches, brands, images, jobs, renders } = this.deps;
@@ -639,9 +651,10 @@ export class PixelService {
           const { key, kind, ideaId, fromId, rootId, pack, wordsVersion } = job.out;
           await images.add({ id: job.id, batchId, kind, key, ...(ideaId ? { ideaId } : {}), ...(fromId ? { fromId } : {}), ...(rootId ? { rootId } : {}), ...(pack ? { pack } : {}), ...(wordsVersion ? { wordsVersion } : {}) });
         } else if (job.imageId) {
-          // D11 is the product drawn wrong: the pack's shape, and where the cap sits. Each pack of a picture keeps its own result.
+          // D11 is the product drawn wrong (pack_check, cap_check); D12 is a final that drifted from its picked draft (pick_check).
           const pack = typeof job.input.pack === "number" ? job.input.pack : 1;
-          await checks.measure(batchId, job.imageId, job.tool, result.passed === true ? null : { code: "D11", note: pack > 1 ? `Pack ${pack}: ${line}` : line }, job.createdAt, pack);
+          const code = job.tool === "pick_check" ? "D12" : "D11";
+          await checks.measure(batchId, job.imageId, job.tool, result.passed === true ? null : { code, note: pack > 1 ? `Pack ${pack}: ${line}` : line }, job.createdAt, pack);
         }
         const ended = await jobs.end(job, { status: "done", line, ...(job.out ? { madeId: job.id } : { passed: result.passed === true }) });
         job = ended ?? (await jobs.get(batchId, jobId));

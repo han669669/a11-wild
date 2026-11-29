@@ -408,6 +408,9 @@ describe("a draft that shows the food alone", () => {
     if (!noPackFinal.ok) throw new Error(noPackFinal.error);
     expect(noPackFinal.value).toMatchObject({ status: "done", line: "no pack shown", imageId: finalId });
     expect(await studio.services.checks.measuredBy(batchId, finalId)).toEqual(["pack_check"]);
+    const pickFinal = await callTool(studio, "pick_check", { batchId, imageId: finalId });
+    if (!pickFinal.ok) throw new Error(pickFinal.error);
+    await callTool(studio, "pixel_status", { batchId, jobId: pickFinal.value.id });
 
     const finish = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: finalId });
     if (!finish.ok) throw new Error(finish.error);

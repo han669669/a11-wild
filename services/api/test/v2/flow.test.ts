@@ -318,6 +318,8 @@ describe("a v2 outreach batch: the burst", () => {
     await picks.pick("00001", over, "owner@studio.example");
     const final = await render(ideas[0]!.id, "final", over);
     await checked(final);
+    const picked = await callTool(studio, "pick_check", { batchId, imageId: final });
+    await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
     await look(final, [{ code: "F2", note: "The shadow under the pack is hard." }]);
     const finish = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final });
     await callTool(studio, "pixel_status", { batchId, jobId: finish.value.id });

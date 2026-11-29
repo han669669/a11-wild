@@ -3,7 +3,7 @@ import { hasWords } from "../batch/state.js";
 import type { BatchStore } from "../batch/store.js";
 import type { BrandStore } from "../brand/store.js";
 import { failedPoints, type PointStore } from "../checks/points.js";
-import { type CheckStore, defectOf, judgedIn, PACK_CHECK, notesIn, rejected } from "../checks/store.js";
+import { type CheckStore, defectOf, judgedIn, PACK_CHECK, PICK_CHECK, notesIn, rejected } from "../checks/store.js";
 import type { CopyStore } from "../copy/store.js";
 import type { CriticStore } from "../critic/store.js";
 import type { DirectionStore } from "../direction/store.js";
@@ -18,7 +18,7 @@ import type { RenderStore } from "../render/store.js";
 import type { TasteLog } from "../taste/log.js";
 import type { TruthStore } from "../truth/store.js";
 
-export { PACK_CHECK };
+export { PACK_CHECK, PICK_CHECK };
 
 const TEST_PICK = "This is a test batch: the pick is saved for the batch only. It is not in the taste log and not in the calibration.";
 /** The states in which the owner picks. A checked batch moves to `waiting_pick` with his first pick. */
@@ -210,11 +210,17 @@ export class BoardService implements FinalRule {
     return evidence.direct || evidence.rough;
   }
 
-  /** What one picture still needs before it counts as checked: the agent's look, and the pack measure when the product has a pack photo and the picture shows the pack. */
-  private async needs(batch: Batch, image: BatchImage, hasPack: boolean, found: Map<string, ImageChecks>, allImages: readonly BatchImage[]): Promise<string[]> {
+  /** What one picture still needs before it counts as checked: the agent's look, pack_check when it shows the pack, and pick_check on a final. */
+  private async needs(batch: Batch, image: BatchImage, hasPack: boolean, found: Map<string, ImageChecks>, allImages: readonly BatchImage[], isFinal = false): Promise<string[]> {
     const missing: string[] = [];
     if (!found.get(image.id)?.looked) missing.push(`checks_save for picture ${image.id}`);
-    if (hasPack && (await this.showsPack(batch, image, allImages)) && !(await this.deps.checks.measuredBy(batch.id, image.id)).includes(PACK_CHECK)) missing.push(`${PACK_CHECK} for picture ${image.id}`);
+    const needsPack = hasPack && (await this.showsPack(batch, image, allImages));
+    const needsPick = isFinal && batch.state !== "done";
+    if (needsPack || needsPick) {
+      const measured = await this.deps.checks.measuredBy(batch.id, image.id);
+      if (needsPack && !measured.includes(PACK_CHECK)) missing.push(`${PACK_CHECK} for picture ${image.id}`);
+      if (needsPick && !measured.includes(PICK_CHECK)) missing.push(`${PICK_CHECK} for picture ${image.id}`);
+    }
     return missing;
   }
 
@@ -278,7 +284,7 @@ export class BoardService implements FinalRule {
       }
       // A repair of a final stands for it, and is checked again as a new picture.
       const final = countedOf(newest, all);
-      missing.push(...(await this.needs(batch, final, hasPack, found, all)));
+      missing.push(...(await this.needs(batch, final, hasPack, found, all, true)));
       const judged = judgedIn(batch, found.get(final.id));
       const warns = notesIn(batch, found.get(final.id));
       if (warns.length > 0) entry.warns = warns;

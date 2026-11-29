@@ -54,6 +54,8 @@ async function oneFinal(items: object[] = []) {
   await ownerPicks(drafts["idea-1"]!);
   const imageId = await render("idea-1", "final", drafts["idea-1"]);
   await check(imageId, items);
+  const picked = await callTool(studio, "pick_check", { batchId, imageId });
+  await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
   const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId });
   await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
 }
@@ -123,6 +125,8 @@ describe("an outreach batch", () => {
       studio.clock.now = new Date(studio.clock.now.getTime() + 1000);
       const final = await render("idea-1", "final", picked);
       await measure(final);
+      const pickedJob = await callTool(studio, "pick_check", { batchId, imageId: final });
+      await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id });
       expect((await check(final)).value.note).toMatch(/a check rejects nothing: the owner reads what you saved/);
       const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final });
       await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
@@ -155,6 +159,8 @@ describe("an outreach batch", () => {
       studio.clock.now = new Date(studio.clock.now.getTime() + 1000);
       const final = await render("idea-1", "final", picked);
       await check(final, [{ code: "D4", note: "Invented leaves at the left edge." }]);
+      const pickedJob = await callTool(studio, "pick_check", { batchId, imageId: final });
+      await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id });
       const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final });
       await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
       expect((await callTool(studio, "batch_done", { batchId })).value).toMatchObject({ done: true });
@@ -230,6 +236,8 @@ describe("an outreach batch", () => {
       await ownerPicks(drafts["idea-2"]!);
       const imageId = await render("idea-2", "final", drafts["idea-2"]);
       await check(imageId);
+      const picked = await callTool(studio, "pick_check", { batchId, imageId });
+      await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
       const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId });
       await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
       expect((await callTool(studio, "batch_done", { batchId })).value).toMatchObject({ done: true, batch: { state: "done" } });

@@ -33,6 +33,16 @@ export const RENDER_RULES =
   "Every object keeps its real size next to the product, and rests on a surface with a contact shadow or is held in a hand; nothing floats. " +
   "No drip, spill or stain on the product or on a prop.";
 
+/**
+ * Prepended to every final render prompt by the server so the model paints the owner's picked draft
+ * again at high quality rather than inventing a new scene.
+ */
+export const FINAL_RULES =
+  "A final is not a new picture. The first reference picture is the draft the owner picked. " +
+  "Paint it again faithfully at high quality: the same scene, the same product in the same place and size, " +
+  "the same props, the same backdrop, the same camera, the same crop and the same light. " +
+  "Add nothing and remove nothing. Only the finish and fine detail are better.";
+
 /** Per-kind render rules appended by the server. v1 allows playful scale staging while keeping food and pack truth strict. */
 export const renderRules = (kind: BatchKind): string =>
   kind === "v1"

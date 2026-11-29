@@ -38,6 +38,13 @@ export function plainReason({ note, tool }: Pick<CheckItem, "note" | "tool">): s
   if (tool === "pack_check" && shape < 0 && shape > -100) return `${pack}The pack is drawn ${percent(100 / (1 + shape / 100) - 100)} wider than in its photo.${allowed}`;
   const cap = /cap centre [\d.]+ px (left|right) of the body centre \((\d+(?:\.\d+)?)%/.exec(note);
   if (tool === "cap_check" && cap) return `${pack}The cap sits ${percent(Number(cap[2]))} to the ${cap[1]} of the middle of the pack.${allowed}`;
+  const pick = /changed (\d+(?:\.\d+)?)% of the picture/.exec(note);
+  if (tool === "pick_check" && pick) {
+    const pct = Number(pick[1]);
+    return pct > 5
+      ? `The full-size picture differs from your pick (${percent(pct)} of the picture changed).${allowed}`
+      : "The full-size picture differs from your pick (the layout shifted from your pick).";
+  }
   return note;
 }
 

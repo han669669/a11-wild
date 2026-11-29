@@ -23,6 +23,8 @@ const pick = (ideaId: string, imageId: string | null) => callTool(studio, "pick_
 async function final(ideaId: string, items: object[] = []) {
   const imageId = await render(ideaId, "final", drafts[ideaId]);
   await check(imageId, items);
+  const picked = await callTool(studio, "pick_check", { batchId, imageId });
+  await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
   const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId });
   await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
   return imageId;

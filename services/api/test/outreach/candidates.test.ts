@@ -28,6 +28,12 @@ describe("what the checks found in a draft, as the owner reads it", () => {
     );
   });
 
+  it("says how far a final drifted from the owner's pick", () => {
+    expect(plainReason({ tool: "pick_check", note: "pick_check: changed 37.3% of the picture (correlation 0.408) — FAIL at 5%" })).toBe(
+      "The full-size picture differs from your pick (37% of the picture changed). The limit is 5%.",
+    );
+  });
+
   it("gives the agent's own line, and a tool's line it does not know, as they are", () => {
     expect(plainReason({ note: "Invented plants and foliage at the left edge." })).toBe("Invented plants and foliage at the left edge.");
     expect(plainReason({ tool: "pack_check", note: "The pack was not found at that point." })).toBe("The pack was not found at that point.");

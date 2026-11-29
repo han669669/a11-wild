@@ -50,6 +50,8 @@ async function final(ideaId: string): Promise<string> {
   await callTool(studio, "pick_save", { batchId, ideaId, imageId: drafts[ideaId]![0], ownerSaid: "this one" });
   const imageId = await render(ideaId, { kind: "final", fromId: drafts[ideaId]![0] });
   await checked(imageId);
+  const picked = await callTool(studio, "pick_check", { batchId, imageId });
+  await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
   await run("photo_finish", { imageId });
   return words(imageId);
 }
@@ -123,6 +125,8 @@ describe("a v3 batch: the board and the finals", () => {
     expect(await state()).toBe("finals");
     const imageId = await render("idea-2", { kind: "final", fromId: drafts["idea-2"]![1] });
     await checked(imageId);
+    const pickedJob = await callTool(studio, "pick_check", { batchId, imageId });
+    await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id });
     await run("photo_finish", { imageId });
     await points(await words(imageId));
     expect(await state()).toBe("finished");

@@ -56,13 +56,14 @@ beforeEach(batchWithDrafts);
 describe("checks", () => {
   it("gives the meaning of every D and F code with the house rules", async () => {
     const got = await callTool(studio, "rules_get", { role: "main", kind: "v1" });
-    expect(Object.keys(got.value.pictureChecks)).toHaveLength(19);
+    expect(Object.keys(got.value.pictureChecks)).toHaveLength(20);
     expect(got.value.pictureChecks.D11).toMatch(/pack_check, 2%/);
+    expect(got.value.pictureChecks.D12).toMatch(/pick_check, 5%/);
     expect(got.value.pictureChecks.D1).toMatch(/^Writing in the picture\. No readable words/);
     // An ad with words: the owner's approved words, set by type_set, are not the D1 defect.
     const worded = await callTool(studio, "rules_get", { role: "critic", kind: "v2" });
     expect(worded.value.pictureChecks.D1).toMatch(/owner's approved headline, subline and footnote that type_set put on the picture.*no word the model drew/);
-    expect(Object.keys(worded.value.pictureChecks)).toHaveLength(19);
+    expect(Object.keys(worded.value.pictureChecks)).toHaveLength(20);
   });
 
   it("moves the batch to checked only when every draft was looked at, and names what is missing", async () => {
@@ -211,6 +212,9 @@ describe("checks", () => {
     const final = await render("idea-1", "final", drafts["idea-1"]![0]!);
     expect(final.ok).toBe(true);
     expect((await check(final.value.image.id)).ok).toBe(true);
+    const pickedJob = await callTool(studio, "pick_check", { batchId, imageId: final.value.image.id });
+    expect(pickedJob.ok).toBe(true);
+    expect((await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id })).ok).toBe(true);
     const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final.value.image.id });
     expect(job.ok).toBe(true);
     expect((await callTool(studio, "pixel_status", { batchId, jobId: job.value.id })).ok).toBe(true);
@@ -277,6 +281,9 @@ describe("checks", () => {
     const final = await render("idea-1", "final", pickedDraft);
     expect(final.ok).toBe(true);
     expect((await check(final.value.image.id)).ok).toBe(true);
+    const pickedJob = await callTool(studio, "pick_check", { batchId, imageId: final.value.image.id });
+    expect(pickedJob.ok).toBe(true);
+    expect((await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id })).ok).toBe(true);
     const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final.value.image.id });
     expect(job.ok).toBe(true);
     const finished = await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
@@ -442,10 +449,14 @@ describe("finals", () => {
 
     const third = await render("idea-3", "final", drafts["idea-3"]![1]);
     await check(third.value.image.id);
+    const pickThird = await callTool(studio, "pick_check", { batchId, imageId: third.value.image.id });
+    await callTool(studio, "pixel_status", { batchId, jobId: pickThird.value.id });
     expect(await state()).toBe("finals");
     // The failed final is made again; the newest one is the one that counts.
     studio.clock.now = new Date(studio.clock.now.getTime() + 1000);
     const again = await render("idea-1", "final", drafts["idea-1"]![0]);
+    const pickAgain = await callTool(studio, "pick_check", { batchId, imageId: again.value.image.id });
+    await callTool(studio, "pixel_status", { batchId, jobId: pickAgain.value.id });
     // Checked, but not yet finished: each final still needs its real-camera finish.
     expect((await check(again.value.image.id)).value).toMatchObject({
       state: "finals",
@@ -467,6 +478,8 @@ describe("finals", () => {
     studio.clock.now = new Date(studio.clock.now.getTime() + 1000);
     const final = await render(ideaId, "final", draftId);
     await check(final.value.image.id, items);
+    const pickedJob = await callTool(studio, "pick_check", { batchId, imageId: final.value.image.id });
+    await callTool(studio, "pixel_status", { batchId, jobId: pickedJob.value.id });
     const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final.value.image.id });
     return (await callTool(studio, "pixel_status", { batchId, jobId: job.value.id })).value;
   };

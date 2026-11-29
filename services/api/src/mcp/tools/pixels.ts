@@ -137,6 +137,17 @@ export function pixelTools({ pixels }: { pixels: PixelService }): ToolDefinition
       handler: (input) => pixels.capCheck(input),
     }),
     defineTool({
+      name: "pick_check",
+      description:
+        "Measures whether a full-size final (or its repair) kept the scene, product placement, props, backdrop and crop of the draft the owner picked (<= 5% changed area and >= 0.85 correlation). Free. Run it on every bare final (and after any repair of a final), before photo_finish. A fail is saved on the picture as D12, and only a later pass on the same picture clears it. In a client batch D12 rejects the final; in an outreach batch it warns the owner beside the ad. The reply is a job: pixel_status gives the measure.",
+      input: {
+        batchId: id,
+        imageId: id.describe("A final, or a repair of a final."),
+      },
+      writes: true,
+      handler: (input) => pixels.pickCheck(input),
+    }),
+    defineTool({
       name: "product_reprint",
       description:
         "Puts the real print of the pack photo back on each pack of a picture that was built round a plan skeleton. Free. Use it when the model smeared small print (D9) but kept the pack's place and shape. It only works on a plan built round the default pack photo; repair a picture whose plan items name photos with product_swap. It makes a new picture that stands for the old one: check it again with checks_save and pack_check. The reply is a job: pixel_status gives the picture.",

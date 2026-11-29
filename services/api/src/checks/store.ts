@@ -42,6 +42,8 @@ export const rejected = (checks: ImageChecks | undefined): boolean =>
 
 /** The tool that measures a pack's shape against its photo. A product with a pack photo needs it on every draft and every final. */
 export const PACK_CHECK = "pack_check";
+/** The tool that measures whether a full-size final kept its picked draft's scene. Every final (and its repair) needs it. */
+export const PICK_CHECK = "pick_check";
 
 /**
  * The checks that can reject a picture of this batch. In an outreach batch none can: the owner sees every draft on the brand's page

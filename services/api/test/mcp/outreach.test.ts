@@ -477,6 +477,8 @@ describe("an outreach batch and outreach_attach", () => {
     expect(sent.ok).toBe(true);
     const final = (await callTool(studio, "render_status", { batchId, renderId: sent.value.id })).value.image.id;
     await callTool(studio, "checks_save", { ...rules, batchId, imageId: final, items: [] });
+    const picked = await callTool(studio, "pick_check", { batchId, imageId: final });
+    await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
     const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId: final });
     await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
     expect((await callTool(studio, "batch_done", { batchId })).value).toMatchObject({ done: true });

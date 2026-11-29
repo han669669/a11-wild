@@ -31,6 +31,7 @@ import food_grade  # noqa: E402
 import headline  # noqa: E402
 import pack_check  # noqa: E402
 import photo_finish  # noqa: E402
+import pick_check  # noqa: E402
 import product_lock  # noqa: E402
 
 # A picture over this many pixels is refused before it is decoded (a final is 1536 x 1920, under 3 million).
@@ -354,6 +355,16 @@ def check_cap(job):
     return measured(*run(cap_check.main, argv))
 
 
+def check_pick(job):
+    draft = job.fetch("draftKey")
+    four_by_five(draft, "The picked draft")
+    render = job.fetch("renderKey")
+    four_by_five(render, "The final")
+    argv = ["--draft", draft, "--final", render]
+    argv += ["--tolerance", repr(float(job.input.get("tolerance", 0.05)))]
+    return measured(*run(pick_check.main, argv))
+
+
 def finish(job):
     source = job.fetch("renderKey")
     four_by_five(source, "The picture")
@@ -599,6 +610,7 @@ TOOLS = {
     "swap": swap,
     "pack_check": check_pack,
     "cap_check": check_cap,
+    "pick_check": check_pick,
     "photo_finish": finish,
     "food_crop": crop_food,
     "headline": set_type,

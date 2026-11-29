@@ -79,6 +79,8 @@ describe("a test batch", () => {
       await pick(ideaId, drafts[ideaId]!);
       const imageId = await render(ideaId, "final", drafts[ideaId]);
       await check(imageId);
+      const picked = await callTool(studio, "pick_check", { batchId, imageId });
+      await callTool(studio, "pixel_status", { batchId, jobId: picked.value.id });
       const job = await callTool(studio, "photo_finish", { ...rules, batchId, imageId });
       await callTool(studio, "pixel_status", { batchId, jobId: job.value.id });
     }

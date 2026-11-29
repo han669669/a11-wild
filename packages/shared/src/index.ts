@@ -935,7 +935,7 @@ export interface Render {
 }
 
 /** A defect (D) rejects a picture by itself. Two faults (F) do the same. */
-export type CheckCode = "D1" | "D2" | "D3" | "D4" | "D5" | "D6" | "D7" | "D8" | "D9" | "D10" | "D11" | "F1" | "F2" | "F3" | "F4" | "F5" | "F6" | "F7" | "F8";
+export type CheckCode = "D1" | "D2" | "D3" | "D4" | "D5" | "D6" | "D7" | "D8" | "D9" | "D10" | "D11" | "D12" | "F1" | "F2" | "F3" | "F4" | "F5" | "F6" | "F7" | "F8";
 
 export interface CheckItem {
   code: CheckCode;
@@ -993,6 +993,7 @@ export type PixelTool =
   | "swap"
   | "pack_check"
   | "cap_check"
+  | "pick_check"
   | "photo_finish"
   | "food_crop"
   | "headline"
