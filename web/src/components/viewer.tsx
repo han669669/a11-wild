@@ -430,12 +430,22 @@ export function Viewer({ shots, at, onAt, onClose, children }: { shots: Shot[]; 
           })}
         </div>
         {many ? (
-          <span aria-live="polite" className="absolute top-5 left-4 z-10 rounded-full bg-[rgba(20,12,7,.62)] px-3 py-1.5 text-[14px] leading-none font-semibold">
+          <span
+            aria-live="polite"
+            className="absolute top-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] left-4 z-10 flex h-11 items-center rounded-full bg-[rgba(20,12,7,.62)] px-3.5 text-[14px] leading-none font-semibold tabular-nums backdrop-blur-sm"
+          >
             {at + 1} / {shots.length}
           </span>
         ) : null}
-        <button type="button" aria-label="Close" onClick={close} className={`${ROUND} top-3 right-3 size-11 text-[26px]`}>
-          &times;
+        <button
+          type="button"
+          aria-label="Close"
+          onClick={close}
+          className={`${ROUND} top-[max(1.5rem,calc(env(safe-area-inset-top)+0.75rem))] right-4 size-11 backdrop-blur-sm`}
+        >
+          <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+            <path d="M5 5l10 10M15 5L5 15" />
+          </svg>
         </button>
         {shots[at - 1] ? (
           <button type="button" aria-label="Previous picture" onClick={() => step(-1)} className={`${ROUND} top-1/2 left-4 -mt-6 hidden size-12 text-[29px] [@media(hover:hover)_and_(pointer:fine)]:grid`}>
@@ -448,7 +458,9 @@ export function Viewer({ shots, at, onAt, onClose, children }: { shots: Shot[]; 
           </button>
         ) : null}
         {children ? (
-          <div className="viewer-foot absolute inset-x-3 bottom-4 z-10 mx-auto grid w-fit max-w-[min(34rem,calc(100vw-1.5rem))] justify-items-center gap-2 text-center">{children}</div>
+          <div className="viewer-foot absolute inset-x-4 bottom-[max(2rem,calc(env(safe-area-inset-bottom)+1.5rem))] z-10 mx-auto grid w-fit max-w-[min(34rem,calc(100vw-2rem))] justify-items-center gap-2 text-center">
+            {children}
+          </div>
         ) : null}
       </div>
     </dialog>

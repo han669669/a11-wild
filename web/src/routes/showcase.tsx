@@ -481,9 +481,9 @@ export function Showcase() {
           onAt={(at) => setViewer({ kind: "ads", at })}
           onClose={() => setViewer(null)}
         >
-          <div className="text-center">
+          <div className="rounded-2xl bg-[rgba(20,12,7,.62)] px-4 py-2 text-center backdrop-blur-sm">
             <p className="text-caption font-medium text-white">{visible[viewer.at]!.brand}</p>
-            <p className="text-micro text-white/70">{visible[viewer.at]!.title}</p>
+            <p className="text-micro text-white/80">{visible[viewer.at]!.title}</p>
           </div>
         </Viewer>
       ) : null}
