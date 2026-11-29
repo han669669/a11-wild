@@ -1,6 +1,6 @@
 import type { BatchLine, BrandPage, Fact, Measure } from "@a11-wild/shared";
 import { useCallback, useState } from "react";
-import { Link, useParams } from "react-router";
+import { Link, useNavigate, useParams } from "react-router";
 import { Batches } from "@/components/batches";
 import { CanonCard, FIELD } from "@/components/canon-card";
 import { Loading, OutLink } from "@/components/loading";
@@ -17,21 +17,42 @@ import { when } from "@/lib/when";
 
 export function Brand() {
   const { brandId = "" } = useParams();
+  const navigate = useNavigate();
   const isOwner = useMe().role === "owner";
   const { value: page, error, reload } = useLoad(useCallback(() => api.brand(brandId), [brandId]));
   const attention = useAttention().value;
+  const [removing, setRemoving] = useState(false);
 
   if (page === undefined) return <Loading error={error} />;
   const { brand, logoUrl, products, batches, canon, canonVersions, notes } = page;
   const lines = attention?.batches.filter((line) => line.brand.id === brand.id);
+  const canRemove = isOwner && products.length === 0 && batches.length === 0 && notes.length === 0 && canon.version === 0;
+
+  async function removeBrand() {
+    if (!window.confirm(`Remove empty brand "${brand.name}"? This cannot be undone.`)) return;
+    setRemoving(true);
+    try {
+      await api.deleteBrand(brand.id);
+      toast.success("Brand removed", { id: `brand-delete-${brand.id}` });
+      void navigate("/brands", { replace: true });
+    } catch (cause) {
+      toast.error(describeError(cause), { id: `brand-delete-${brand.id}` });
+      setRemoving(false);
+    }
+  }
 
   return (
     <>
-      <p className="mb-4 text-caption">
+      <div className="mb-4 flex items-center justify-between gap-3 text-caption">
         <Link to="/brands" className="text-muted-foreground underline underline-offset-4 hover:text-foreground">
           Brands
         </Link>
-      </p>
+        {canRemove ? (
+          <Button type="button" size="compact" variant="ghost" disabled={removing} onClick={() => void removeBrand()}>
+            {removing ? "Removing" : "Remove empty brand"}
+          </Button>
+        ) : null}
+      </div>
       <PageHeader title={brand.name} lead="What is in work for this brand, then your choices, its kit and what the studio can prove about each product." />
       <Work batches={batches} lines={lines} isOwner={isOwner} />
 

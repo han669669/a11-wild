@@ -70,6 +70,16 @@ export class BrandStore {
     return items.map((item) => record<BrandKit>(item)).sort((a, b) => a.name.localeCompare(b.name));
   }
 
+  async deleteBrand(brandId: string): Promise<BrandKit> {
+    const brand = await this.brand(brandId);
+    const existingProducts = await this.products(brandId);
+    if (existingProducts.length > 0) {
+      throw new Refusal(`Brand ${brand.name} still has ${existingProducts.length === 1 ? "1 product" : `${existingProducts.length} products`} and cannot be removed.`);
+    }
+    await this.table.delete(BRANDS, brandId);
+    return brand;
+  }
+
   async saveProduct(product: Omit<Product, "id" | "createdAt"> & { id?: string }): Promise<Product> {
     await this.brand(product.brandId);
     const before = product.id ? await this.table.get<Item & Product>(brandKey(product.brandId), `PRODUCT#${product.id}`) : undefined;

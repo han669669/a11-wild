@@ -169,7 +169,18 @@ async function seedStudio(): Promise<{ studio: Studio; ownerSessionId: string; m
   const prospectId = "00001";
   await loadProspects(studio, [row(1, { brand: "Sunburst Bakery", email: "hello@sunburst.example" })]);
 
-  // 3. Seed a published Client Pack so /c/<token> can be verified unauthenticated end-to-end.
+  // 3. Seed an empty duplicate brand so Scenario 2 can verify safe empty-brand removal end-to-end.
+  await studio.services.brands.saveBrand({
+    name: "Empty Duplicate",
+    url: "https://empty-duplicate.example",
+    palette: [],
+    fonts: [],
+    voice: "",
+    neverSay: [],
+    savedBy: "owner@example.com",
+  });
+
+  // 4. Seed a published Client Pack so /c/<token> can be verified unauthenticated end-to-end.
   const batchOf = await pickedBatch(studio, "v2");
   const batchId = batchOf.batch.id;
   await studio.table.put({ pk: "BATCH", sk: batchId, ...(await studio.services.batches.get(batchId)), state: "done" });
@@ -380,6 +391,18 @@ describe("a11-wild end-to-end browser verification", () => {
       await page.getByLabel(/a choice for this brand/i).fill("Keep the foil pouch centred.");
       await page.getByRole("button", { name: /keep it/i }).click();
       await page.getByRole("status").filter({ hasText: "Brand choice saved" }).waitFor({ state: "visible" });
+      expect(await page.getByRole("button", { name: /remove empty brand/i }).count()).toBe(0);
+
+      // Remove empty duplicate brand via UI + toast confirmation.
+      await page.getByRole("link", { name: /^brands$/i }).first().click();
+      await page.waitForURL(`${baseUrl}/brands`);
+      await page.getByRole("link", { name: /empty duplicate/i }).first().click();
+      page.once("dialog", (dialog) => void dialog.accept());
+      await page.getByRole("button", { name: /remove empty brand/i }).click();
+      await page.getByRole("status").filter({ hasText: "Brand removed" }).waitFor({ state: "visible" });
+      await page.waitForURL(`${baseUrl}/brands`);
+      await page.getByText("Wongi").first().waitFor({ state: "visible" });
+      expect(await page.getByText("Empty Duplicate").count()).toBe(0);
 
       // Merged nav: /clients links to full /packs history & results; /calibration redirects to /taste#calibration.
       await page.goto(`${baseUrl}/clients`, { waitUntil: "networkidle" });

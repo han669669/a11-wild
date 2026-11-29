@@ -46,7 +46,7 @@ export function studioRoutes(
   session: MiddlewareHandler<SessionEnv>,
   ownerWrite: readonly [MiddlewareHandler<SessionEnv>, MiddlewareHandler, MiddlewareHandler<SessionEnv>],
 ): void {
-  const { brands, facts, truth, batches, ledger, canon, tasteLog, swipe, board, calibration, done, conceptBoard, conceptPicks, learning, proposals, brandNotes, made, showcase } = deps.studio;
+  const { brands, facts, truth, batches, packs, ledger, canon, tasteLog, swipe, board, calibration, done, conceptBoard, conceptPicks, learning, proposals, brandNotes, made, showcase } = deps.studio;
   /** The scope a request names. A brand's scope names a brand the studio has. */
   async function scopeIn(input: { kind: CanonScope["kind"]; brandId?: string | undefined } | undefined): Promise<CanonScope> {
     const scope = scopeOf(input);
@@ -94,6 +94,36 @@ export function studioRoutes(
       notes: await brandNotes.list(brandId),
     };
     return c.json(page);
+  });
+
+  routes.delete("/api/brands/:brandId", ...ownerWrite, async (c) => {
+    const brandId = c.req.param("brandId");
+    const found = (await brands.brands()).find((kit) => kit.id === brandId);
+    if (!found) return c.json({ error: "not_found" }, 404);
+    try {
+      const existingBatches = (await batches.list()).filter((batch) => batch.brandId === brandId);
+      if (existingBatches.length > 0) {
+        return c.json({ error: "refused", message: `Brand ${found.name} still has batches and cannot be removed.` }, 400);
+      }
+      const existingPacks = (await packs.all()).filter((pack) => pack.brandId === brandId);
+      if (existingPacks.length > 0) {
+        return c.json({ error: "refused", message: `Brand ${found.name} still has packs and cannot be removed.` }, 400);
+      }
+      if (await packs.clientLink(brandId)) {
+        return c.json({ error: "refused", message: `Brand ${found.name} has a client link and cannot be removed.` }, 400);
+      }
+      if ((await brandNotes.list(brandId)).length > 0) {
+        return c.json({ error: "refused", message: `Brand ${found.name} still has brand notes and cannot be removed.` }, 400);
+      }
+      if ((await canon.get({ kind: "brand", brandId })).version > 0) {
+        return c.json({ error: "refused", message: `Brand ${found.name} still has brand canon rules and cannot be removed.` }, 400);
+      }
+      const deleted = await brands.deleteBrand(brandId);
+      log.info("brand_deleted", { brandId, by: c.get("session").sub });
+      return c.json({ deleted: { id: deleted.id, name: deleted.name } });
+    } catch (error) {
+      return c.json(refused(error), 400);
+    }
   });
 
   // What the owner chose for one brand. He types it himself, so the note is his own words.

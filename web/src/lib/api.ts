@@ -125,6 +125,7 @@ export const api = {
   restoreCanon: (version: number, reason: string, scope?: CanonScope) => send<CanonVersion>("/api/taste/canon/restore", { version, reason, ...(scope ? { scope } : {}) }),
   decideProposal: (id: string, approve: boolean, ownerSaid: string) => send<{ proposal: CanonProposal }>(`/api/taste/proposals/${encodeURIComponent(id)}`, { approve, ownerSaid }),
   brandNote: (brandId: string, note: string) => send<BrandNote>(`/api/brands/${encodeURIComponent(brandId)}/notes`, { note }),
+  deleteBrand: (brandId: string) => request<{ deleted: { id: string; name: string } }>(`/api/brands/${encodeURIComponent(brandId)}`, { method: "DELETE" }),
   board: (batchId: string) => request<Board>(`/api/batches/${encodeURIComponent(batchId)}/board`),
   pick: (batchId: string, pick: { ideaId: string; imageId: string | null; ownerSaid: string }) =>
     request<{ pick: Pick; note?: string }>(`/api/batches/${encodeURIComponent(batchId)}/picks`, {
