@@ -60,7 +60,8 @@ export class OwnPicture {
     let ad = file.ads.find((entry) => entry.from === OWNER_AD && entry.imageId === uploadId);
     if (!ad) {
       // Two confirmations at the same moment both find no ad yet. Only the one that takes the upload attaches it.
-      if (!(await store.claimUpload(id, uploadId))) throw new Refusal("This picture is being saved already. Open the page again in a moment.");
+      const hold = await store.claimUpload(id, uploadId);
+      if (!hold) throw new Refusal("This picture is being saved already. Open the page again in a moment.");
       try {
         const body = await pictures.read(inbox, OWN_PICTURE_MAX_BYTES);
         if (!body) throw new Refusal("The picture did not arrive, or it is over 8 MB. Choose it again.");
@@ -74,7 +75,7 @@ export class OwnPicture {
         await pictures.put(key, body, kind.type);
         ad = await store.addAd(id, { batchId: OWNER_AD, imageId: uploadId, from: OWNER_AD, key, why: WHY });
       } catch (error) {
-        await store.releaseUpload(id, uploadId);
+        await store.releaseUpload(id, uploadId, hold);
         throw error;
       }
     }

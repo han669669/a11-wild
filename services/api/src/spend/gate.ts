@@ -74,14 +74,19 @@ export class SpendGate {
     const [pk, sk] = key(batchId ?? this.noBatch(), stage);
     const item = await this.table.get<GateItem>(pk, sk);
     if (!item) throw new GateError(`There is no estimate for the ${stage} of ${batchId ? "this batch" : "this month's research outside a batch"} yet, so there is nothing to approve.`);
-    const approved: GateItem = {
-      ...item,
-      approvedMicro: item.estimateMicro,
-      approvedBy: user.email,
-      approvedAt: this.now().toISOString(),
-    };
-    await this.table.put(approved);
-    return this.view(approved);
+    const approvedAt = this.now().toISOString();
+    // Update only the approval fields while estimateMicro still matches what the owner saw, never touching count or estimateMicro.
+    if (
+      !(await this.table.patch(
+        pk,
+        sk,
+        { approvedMicro: item.estimateMicro, approvedBy: user.email, approvedAt },
+        { ifEquals: { attribute: "estimateMicro", value: item.estimateMicro } },
+      ))
+    ) {
+      throw new GateError("The estimate changed while you were approving it. Check the new estimate and approve again.");
+    }
+    return this.view({ ...item, approvedMicro: item.estimateMicro, approvedBy: user.email, approvedAt });
   }
 
   /** Where research that belongs to no batch is counted: one place for each month. */
@@ -101,7 +106,11 @@ export class SpendGate {
     const allowed = Math.max(step, item?.approvedMicro ?? 0);
     if (usedMicro + nextMicro < allowed) return;
     const asked = allowed + step;
-    if (item?.estimateMicro !== asked) await this.table.put({ ...item, pk, sk, count: 0, estimateMicro: asked });
+    if (!item) {
+      await this.table.put({ pk, sk, count: 0, estimateMicro: asked }, { ifNotExists: true });
+    } else if (item.estimateMicro !== asked) {
+      await this.table.set(pk, sk, "estimateMicro", asked, { ifExists: true });
+    }
     const whose = batchId ? "This batch's research" : "This month's research outside a batch";
     throw new GateError(
       `This waits for the owner's yes. ${whose} has used ${showUsd(usedMicro)}, and this call needs about ${showUsd(nextMicro)}. It may spend under ${showUsd(allowed)} so far. Show the owner these amounts. His yes lets it go on up to ${showUsd(asked)}. Only the owner can approve (spend_approve with stage "research"${batchId ? "" : " and no batchId"}). Nothing was sent.`,
@@ -136,8 +145,11 @@ export class SpendGate {
       // A micro-dollar of rounding for each item is not another estimate.
       const moved = Math.abs(projected - item.estimateMicro) > count;
       if (count > item.count || moved) {
-        item = { ...item, count, eachMicro, estimateMicro: moved ? projected : item.estimateMicro };
-        await this.table.put(item);
+        const [pk, sk] = key(batchId, stage);
+        const nextEstimate = moved ? projected : item.estimateMicro;
+        // Update count, eachMicro, and estimateMicro atomically in one patch without touching approval fields.
+        await this.table.patch(pk, sk, { count, eachMicro, estimateMicro: nextEstimate }, { ifExists: true });
+        item = { ...item, count, eachMicro, estimateMicro: nextEstimate };
       }
     }
     const state = this.view(item);

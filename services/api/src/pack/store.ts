@@ -53,11 +53,16 @@ export class PackStore {
     await this.table.put({ pk: pk(pack.id), sk: PACK, ...pack });
   }
 
-  /** Gives the pack another token hash. The old one opens nothing from now on. */
+  /** Updates only the shown version number so a concurrent relink cannot be overwritten. */
+  async setCurrent(id: string, current: number): Promise<boolean> {
+    return this.table.set(pk(id), PACK, "current", current, { ifExists: true });
+  }
+
+  /** Gives the pack another token hash without touching other fields. The old one opens nothing from now on. */
   async relink(pack: Pack, tokenHash: string): Promise<Pack> {
     const next = { ...pack, tokenHash };
     await this.table.put({ pk: LINKS, sk: tokenHash, packId: pack.id });
-    await this.save(next);
+    await this.table.set(pk(pack.id), PACK, "tokenHash", tokenHash, { ifExists: true });
     await this.table.delete(LINKS, pack.tokenHash);
     return next;
   }

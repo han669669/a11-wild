@@ -30,7 +30,7 @@ export interface Table {
    */
   put(
     item: Item,
-    options?: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string } },
+    options?: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string | number } },
   ): Promise<boolean>;
   /** With `ifEquals`, deletes only while that attribute still has that value. Returns false when it does not. */
   delete(pk: string, sk: string, options?: { ifEquals?: { attribute: string; value: string } }): Promise<boolean>;
@@ -45,6 +45,16 @@ export interface Table {
    * With `ifExists`, skips missing items and returns false so a deleted item is never revived.
    */
   set(pk: string, sk: string, attribute: string, value: unknown, options?: { ifExists?: boolean }): Promise<boolean>;
+  /**
+   * Sets multiple attributes on an item atomically without touching other attributes.
+   * Returns false when `ifExists` or `ifEquals` does not hold.
+   */
+  patch(
+    pk: string,
+    sk: string,
+    fields: Record<string, unknown>,
+    options?: { ifExists?: boolean; ifEquals?: { attribute: string; value: string | number } },
+  ): Promise<boolean>;
 }
 
 export class DynamoTable implements Table {
@@ -66,7 +76,7 @@ export class DynamoTable implements Table {
 
   async put(
     item: Item,
-    options: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string } } = {},
+    options: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string | number } } = {},
   ): Promise<boolean> {
     const { ifEquals } = options;
     const conditions = [
@@ -169,15 +179,40 @@ export class DynamoTable implements Table {
   }
 
   async set(pk: string, sk: string, attribute: string, value: unknown, options: { ifExists?: boolean } = {}): Promise<boolean> {
+    return this.patch(pk, sk, { [attribute]: value }, options);
+  }
+
+  async patch(
+    pk: string,
+    sk: string,
+    fields: Record<string, unknown>,
+    options: { ifExists?: boolean; ifEquals?: { attribute: string; value: string | number } } = {},
+  ): Promise<boolean> {
+    const entries = Object.entries(fields);
+    if (entries.length === 0) return true;
+    const names: Record<string, string> = {};
+    const values: Record<string, unknown> = {};
+    const assignments = entries.map(([attr, val], index) => {
+      names[`#f${index}`] = attr;
+      values[`:v${index}`] = val;
+      return `#f${index} = :v${index}`;
+    });
+    const conditions: string[] = [];
+    if (options.ifExists) conditions.push("attribute_exists(pk)");
+    if (options.ifEquals) {
+      names["#cond"] = options.ifEquals.attribute;
+      values[":cond"] = options.ifEquals.value;
+      conditions.push("#cond = :cond");
+    }
     try {
       await this.doc.send(
         new UpdateCommand({
           TableName: this.tableName,
           Key: { pk, sk },
-          UpdateExpression: "SET #attribute = :value",
-          ExpressionAttributeNames: { "#attribute": attribute },
-          ExpressionAttributeValues: { ":value": value },
-          ...(options.ifExists ? { ConditionExpression: "attribute_exists(pk)" } : {}),
+          UpdateExpression: `SET ${assignments.join(", ")}`,
+          ExpressionAttributeNames: names,
+          ExpressionAttributeValues: values,
+          ...(conditions.length > 0 ? { ConditionExpression: conditions.join(" AND ") } : {}),
         }),
       );
       return true;

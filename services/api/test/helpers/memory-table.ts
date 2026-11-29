@@ -16,7 +16,7 @@ export class MemoryTable implements Table {
 
   async put(
     item: Item,
-    options: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string } } = {},
+    options: { ifNotExists?: boolean; ifNotExistsAttribute?: string; ifEquals?: { attribute: string; value: string | number } } = {},
   ): Promise<boolean> {
     const key = this.key(item.pk, item.sk);
     if (options.ifNotExists && this.items.has(key)) return false;
@@ -47,10 +47,22 @@ export class MemoryTable implements Table {
   }
 
   async set(pk: string, sk: string, attribute: string, value: unknown, options: { ifExists?: boolean } = {}): Promise<boolean> {
+    return this.patch(pk, sk, { [attribute]: value }, options);
+  }
+
+  async patch(
+    pk: string,
+    sk: string,
+    fields: Record<string, unknown>,
+    options: { ifExists?: boolean; ifEquals?: { attribute: string; value: string | number } } = {},
+  ): Promise<boolean> {
     const key = this.key(pk, sk);
     const item = this.items.get(key);
     if (options.ifExists && !item) return false;
-    this.items.set(key, { ...(item ?? { pk, sk }), [attribute]: structuredClone(value) });
+    if (options.ifEquals && item?.[options.ifEquals.attribute] !== options.ifEquals.value) return false;
+    const next: Item = { ...(item ?? { pk, sk }) };
+    for (const [attribute, value] of Object.entries(fields)) next[attribute] = structuredClone(value);
+    this.items.set(key, next);
     return true;
   }
 }

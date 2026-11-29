@@ -203,12 +203,13 @@ export class OutreachPicks {
     if (shown?.batchId !== view.batchId) throw new Refusal("These drafts do not wait for your pick now. To drop an ad that is made, say \"Not this after all\" on it first.");
     // One no for one showing of the drafts: two clicks at one moment do not use up both tries.
     const mark = `none-${shown.id}`;
-    if (!(await this.deps.store.once(file.profile.id, mark))) return;
+    const hold = await this.deps.store.once(file.profile.id, mark);
+    if (!hold) return;
     try {
       await this.deps.store.addEvent(file.profile.id, { type: "none", batchId: view.batchId, ownerSaid: ownerSaid.trim() }, "owner");
     } catch (error) {
       // His no was not saved: the mark goes back, so that his next click saves it.
-      await this.deps.store.giveBack(file.profile.id, mark).catch(() => undefined);
+      await this.deps.store.giveBack(file.profile.id, mark, hold).catch(() => undefined);
       throw error;
     }
   }

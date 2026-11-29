@@ -90,14 +90,32 @@ export class ClientApprovals {
   }
 
   async approve(clientId: string): Promise<ClientRecord | undefined> {
-    return this.decide(clientId, "approved");
+    const item = await this.table.get<ClientItem>(PK, clientId);
+    if (!item) return undefined;
+    if (item.status !== "pending") return toRecord(item);
+    const next: ClientItem = { ...item, status: "approved", decidedAt: this.now().toISOString() };
+    // Only approve while still pending: a concurrent revoke or forgetIfPending must never be overwritten back to approved.
+    if (await this.table.put(next, { ifEquals: { attribute: "status", value: "pending" } })) return toRecord(next);
+    return this.get(clientId);
   }
 
   /** Marks the client revoked and deletes its app client, so it cannot get new tokens. */
   async revoke(clientId: string): Promise<ClientRecord | undefined> {
-    const record = await this.decide(clientId, "revoked");
-    if (record) await this.cognito.delete(clientId);
-    return record;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const item = await this.table.get<ClientItem>(PK, clientId);
+      if (!item) return undefined;
+      if (item.status === "revoked") {
+        await this.cognito.delete(clientId);
+        return toRecord(item);
+      }
+      const next: ClientItem = { ...item, status: "revoked", decidedAt: this.now().toISOString() };
+      // Guard on the read status so revoke never revives a row deleted by forgetIfPending, retrying once if approve won the first step.
+      if (await this.table.put(next, { ifEquals: { attribute: "status", value: item.status } })) {
+        await this.cognito.delete(clientId);
+        return toRecord(next);
+      }
+    }
+    return this.get(clientId);
   }
 
   /**
@@ -106,13 +124,5 @@ export class ClientApprovals {
    */
   async forgetIfPending(clientId: string): Promise<boolean> {
     return this.table.delete(PK, clientId, { ifEquals: { attribute: "status", value: "pending" } });
-  }
-
-  private async decide(clientId: string, status: ClientStatus): Promise<ClientRecord | undefined> {
-    const item = await this.table.get<ClientItem>(PK, clientId);
-    if (!item) return undefined;
-    const next: ClientItem = { ...item, status, decidedAt: this.now().toISOString() };
-    await this.table.put(next);
-    return toRecord(next);
   }
 }

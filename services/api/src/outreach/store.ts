@@ -13,6 +13,7 @@ import { phoneRouteNumbers } from "./routes.js";
 const PK = "OUTREACH";
 const OPT_OUTS = "OUTREACH#OPTOUT";
 const DAYS = "OUTREACH#DAY";
+const FIRST_CONTACTS = "OUTREACH#FIRST";
 const SETTINGS = "OUTREACH#SET";
 
 const profileKey = (id: string) => `P#${id}`;
@@ -152,40 +153,68 @@ export class OutreachStore {
   }
 
   /**
-   * Takes a hold for one call to work under. False when another call has it.
+   * Takes a hold for one call to work under, returning its unique token, or undefined when another call has it.
    * A call that was cut off (the server stops one after 29 seconds) cannot give its hold back, so a hold older than a minute is taken over.
    */
-  private async hold(sk: string): Promise<boolean> {
-    const take = () => this.table.put({ pk: PK, sk, at: this.now().toISOString() }, { ifNotExists: true });
-    if (await take()) return true;
+  private async hold(sk: string): Promise<string | undefined> {
+    const token = randomUUID();
+    const take = () => this.table.put({ pk: PK, sk, at: this.now().toISOString(), token }, { ifNotExists: true });
+    if (await take()) return token;
     const held = await this.table.get<Item & { at: string }>(PK, sk);
-    if (!held) return take();
-    if (this.now().getTime() - Date.parse(held.at) < HOLD_MS) return false;
+    if (!held) return (await take()) ? token : undefined;
+    if (this.now().getTime() - Date.parse(held.at) < HOLD_MS) return undefined;
     // Only one call removes the old hold: the others find its time changed or the hold gone.
-    return (await this.table.delete(PK, sk, { ifEquals: { attribute: "at", value: held.at } })) && take();
+    return (await this.table.delete(PK, sk, { ifEquals: { attribute: "at", value: held.at } })) && (await take()) ? token : undefined;
   }
 
-  /** Takes an owner's upload for one call to work on. False when another call holds it, so one upload is one ad. */
-  async claimUpload(id: string, uploadId: string): Promise<boolean> {
+  /** Takes an owner's upload for one call to work on. Undefined when another call holds it, so one upload is one ad. */
+  async claimUpload(id: string, uploadId: string): Promise<string | undefined> {
     return this.hold(uploadKey(id, uploadId));
   }
 
-  /** Gives an upload back when the call that took it could not attach it, so it can be confirmed again. */
-  async releaseUpload(id: string, uploadId: string): Promise<void> {
-    await this.table.delete(PK, uploadKey(id, uploadId));
+  /** Gives an upload back when the call that took it could not attach it, only if this call still owns the hold. */
+  async releaseUpload(id: string, uploadId: string, token?: string): Promise<void> {
+    await this.table.delete(PK, uploadKey(id, uploadId), token ? { ifEquals: { attribute: "token", value: token } } : {});
   }
 
   /**
-   * Takes a one-time mark for a prospect. False when it is taken, so an answer that arrives twice at one moment is saved once.
+   * Takes a one-time mark for a prospect, returning its hold token. Undefined when it is taken, so an answer that arrives twice at one moment is saved once.
    * Ask only while the answer is not saved yet: a mark whose call was cut off before it saved is taken over after a minute.
    */
-  async once(id: string, mark: string): Promise<boolean> {
+  async once(id: string, mark: string): Promise<string | undefined> {
     return this.hold(onceKey(id, mark));
   }
 
-  /** Gives a mark back when the call that took it could not save its answer, so the answer can be given again at once. */
-  async giveBack(id: string, mark: string): Promise<void> {
-    await this.table.delete(PK, onceKey(id, mark));
+  /** Gives a mark back when the call that took it could not save its answer, only if this call still owns the hold. */
+  async giveBack(id: string, mark: string, token?: string): Promise<void> {
+    await this.table.delete(PK, onceKey(id, mark), token ? { ifEquals: { attribute: "token", value: token } } : {});
+  }
+
+  /**
+   * Claims the single first-message slot for a contact across all linked brands. False when another brand already claimed it.
+   * If a prior call crashed after claiming but before writing its step-0 send, the orphaned claim is reclaimed after HOLD_MS.
+   */
+  async claimContactFirst(contactKey: string, prospectId: string, day: string): Promise<boolean> {
+    const take = () =>
+      this.table.put(
+        { pk: FIRST_CONTACTS, sk: contactKey, prospectId, day, claim: `${prospectId}#${day}`, at: this.now().toISOString() },
+        { ifNotExists: true },
+      );
+    if (await take()) return true;
+    const existing = await this.table.get<Item & { prospectId?: string; day?: string; at?: string }>(FIRST_CONTACTS, contactKey);
+    if (!existing) return take();
+    if (!existing.at || this.now().getTime() - Date.parse(existing.at) < HOLD_MS) return false;
+    // Only reclaim if the previous holder never saved its step-0 send.
+    if (existing.prospectId && (await this.table.get(PK, sendKey(existing.prospectId, 0)))) return false;
+    if (!(await this.table.delete(FIRST_CONTACTS, contactKey, { ifEquals: { attribute: "at", value: existing.at } }))) return false;
+    // The orphaned claim held a daily slot from takePlace() that was never returned; give it back once.
+    if (existing.day) await this.givePlace(existing.day);
+    return take();
+  }
+
+  /** Releases a contact's first-message claim only when it belongs to this prospect and day. */
+  async releaseContactFirst(contactKey: string, prospectId: string, day: string): Promise<boolean> {
+    return this.table.delete(FIRST_CONTACTS, contactKey, { ifEquals: { attribute: "claim", value: `${prospectId}#${day}` } });
   }
 
   /** Saves an ad under one exact number. False when that number is taken: another attach came first. */

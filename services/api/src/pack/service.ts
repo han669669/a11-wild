@@ -182,7 +182,7 @@ export class PackService {
     const number = (versions.at(-1)?.version ?? 0) + 1;
     const version: PackVersion = { ...(await this.content(batch, input, before, number, versions)), at: now().toISOString(), by };
     if (!(await packs.addVersion(batch.id, version))) throw new Refusal("Another change to this pack was saved at the same moment. Read it with pack_get and send the change again.");
-    await packs.save({ ...pack, current: number });
+    await packs.setCurrent(batch.id, number);
     return version;
   }
 
@@ -199,7 +199,7 @@ export class PackService {
     if (!pack) throw new Refusal("There is no pack with this id.");
     if (!(await packs.versions(id)).some((entry) => entry.version === version)) throw new Refusal(`This pack has no version ${version}. Read its versions with pack_get.`);
     const next = { ...pack, current: version };
-    await packs.save(next);
+    await packs.setCurrent(id, version);
     return next;
   }
 

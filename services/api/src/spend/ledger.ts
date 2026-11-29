@@ -147,13 +147,25 @@ export class SpendLedger {
   }
 
   private async close(reservation: Reservation, status: "spent" | "released", micro: number): Promise<void> {
+    const line = await this.table.get<LineItem>(monthKey(reservation.month), reservation.sk);
+    if (!line || line.status !== "reserved") return;
+    // Claim the one transition out of "reserved" before touching totals, so a retry or concurrent close never adjusts totals twice.
+    if (!(await this.table.put({ ...line, micro, status }, { ifEquals: { attribute: "status", value: "reserved" } }))) return;
     const delta = micro - reservation.micro;
     if (delta !== 0) {
-      await this.table.add(reservation.campaign ? CAMPAIGN : monthKey(reservation.month), TOTAL, "micro", delta);
-      if (reservation.batchId) await this.table.add(batchKey(reservation.batchId), BATCH_TOTAL, "micro", delta);
+      const aggregateKey = reservation.campaign ? CAMPAIGN : monthKey(reservation.month);
+      let aggregateUpdated = false;
+      try {
+        await this.table.add(aggregateKey, TOTAL, "micro", delta);
+        aggregateUpdated = true;
+        if (reservation.batchId) await this.table.add(batchKey(reservation.batchId), BATCH_TOTAL, "micro", delta);
+      } catch (error) {
+        // Restore any applied aggregate delta and put the line back to "reserved" so a retry can finish cleanly.
+        if (aggregateUpdated) await this.table.add(aggregateKey, TOTAL, "micro", -delta).catch(() => undefined);
+        await this.table.put(line, { ifEquals: { attribute: "status", value: status } }).catch(() => undefined);
+        throw error;
+      }
     }
-    const line = await this.table.get<LineItem>(monthKey(reservation.month), reservation.sk);
-    if (line) await this.table.put({ ...line, micro, status });
   }
 
   /** The provider took the call. `usd` is the real cost when the provider reports one. */

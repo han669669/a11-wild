@@ -210,8 +210,9 @@ export class OutreachSequence {
     if (!recordTarget) throw new Refusal("This brand has no checked number or address.");
     const { channel } = recordTarget;
     let covered: string[] = [];
+    let targetKey: string | undefined;
     if (step === 0 && !file.profile.test) {
-      const targetKey = sendContactKey({ channel, to: recordTarget.to });
+      targetKey = sendContactKey({ channel, to: recordTarget.to });
       if (targetKey) {
         const sentPeer = files.find(
           (other) =>
@@ -228,7 +229,7 @@ export class OutreachSequence {
               !other.profile.test &&
               !other.profile.mergedInto &&
               !other.sends.some((entry) => entry.step === 0 && !entry.linkedFrom) &&
-              contactKeys(other.profile).includes(targetKey),
+              contactKeys(other.profile).includes(targetKey!),
           )
           .map((other) => other.profile.id);
       }
@@ -238,6 +239,17 @@ export class OutreachSequence {
     if (counted) {
       const daily = await this.daily();
       if (!(await this.store.takePlace(day, daily))) throw new Refusal(`Today's ${daily} first messages are sent. More can go tomorrow, or raise the daily number.`);
+    }
+    // Atomically claim the contact across all linked brands before writing the send, so concurrent marks on two linked brands cannot both go through.
+    let contactClaimed = false;
+    if (counted && targetKey) {
+      contactClaimed = await this.store.claimContactFirst(targetKey, id, day);
+      if (!contactClaimed) {
+        await this.store.givePlace(day);
+        const current = (await this.file(id)).file.sends.find((entry) => entry.step === step);
+        if (current) return { send: current, already: true };
+        throw new Refusal("This contact was already messaged via another linked brand. One first message covers all linked brands.");
+      }
     }
     const send: OutreachSend = {
       step,
@@ -252,7 +264,8 @@ export class OutreachSequence {
     try {
       put = await this.store.putSend(id, send);
     } finally {
-      // The mark was not saved, or another mark of the same step came first: this one gives its place back.
+      // The mark was not saved, or another mark of the same step came first: this one gives its place and contact claim back.
+      if (!put && contactClaimed && targetKey) await this.store.releaseContactFirst(targetKey, id, day);
       if (!put && counted) await this.store.givePlace(day);
     }
     if (put) return { send, already: false };
@@ -273,8 +286,12 @@ export class OutreachSequence {
     if (file.sends.some((entry) => entry.step > step)) throw new Refusal("A later message of this brand is marked as sent. Take that one back first.");
     const day = singaporeDay(this.now());
     if (send.day !== day || !(await this.store.deleteSend(id, step, day))) throw new Refusal(`A mark can be taken back on its own day only. This one is of ${send.day}.`);
-    // The place goes back before the note of it is written: the mark is gone, so the day must not count it.
-    if (step === 0 && !file.profile.test) await this.store.givePlace(day);
+    // The place and contact claim go back before the note of it is written: the mark is gone, so the day must not count it.
+    if (step === 0 && !file.profile.test) {
+      const targetKey = sendContactKey(send);
+      if (targetKey) await this.store.releaseContactFirst(targetKey, id, day);
+      await this.store.givePlace(day);
+    }
     const current = sendTarget(file, optOuts);
     const recheck = step === 0 && (send.channel !== current?.channel || send.to !== current?.to);
     await this.store.addEvent(id, { type: "unsent", step, ...(recheck ? { recheck: true as const } : {}) }, "owner");

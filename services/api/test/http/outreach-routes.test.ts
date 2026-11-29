@@ -1019,7 +1019,7 @@ describe("the owner's own picture", () => {
     await studio.pictures.put(new URL(started.putUrl).pathname.slice(1), PNG, "image/png");
     const door = `/api/outreach/prospects/${id}/picture/${started.uploadId}/done`;
     // A confirmation that was stopped half way: it took the upload and never gave it back.
-    expect(await outreach().store.claimUpload(id!, started.uploadId)).toBe(true);
+    expect(await outreach().store.claimUpload(id!, started.uploadId)).toBeTruthy();
     expect((await post(door)).status).toBe(400);
     studio.clock.now = new Date(studio.clock.now.getTime() + 59_000);
     expect((await post(door)).status).toBe(400);
@@ -1233,7 +1233,7 @@ describe("the owner's pick of the ad", () => {
     const file = async () => (await outreach().store.all())[0]!;
     const drafts = (await file()).events.find((event) => event.type === "candidates")!;
     // A call that was stopped after it took the mark and before it saved his words.
-    expect(await outreach().store.once("00001", `none-${drafts.id}`)).toBe(true);
+    expect(await outreach().store.once("00001", `none-${drafts.id}`)).toBeTruthy();
     await on("00001", "none", { ownerSaid: "The headline says nothing." });
     expect((await file()).events.filter((event) => event.type === "none")).toHaveLength(0);
     studio.clock.now = new Date(studio.clock.now.getTime() + 61_000);
