@@ -6,6 +6,7 @@ import { Failure, OutreachTabs, STEPS, TAP } from "@/components/outreach";
 import { Card, PageHeader, Section, Step } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 
@@ -45,9 +46,12 @@ function Body({ page, reload }: { page: TemplatesPage; reload: () => Promise<voi
       await save();
       setError(undefined);
       setSaved(said);
+      toast.success(said, { id: `templates-${what}` });
       if (what === "text") await reload();
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg, { id: `templates-${what}` });
     } finally {
       setBusy(undefined);
     }

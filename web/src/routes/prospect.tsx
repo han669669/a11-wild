@@ -9,6 +9,7 @@ import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page"
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, describeError, type ProspectWrite } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { dayName, when } from "@/lib/when";
 
@@ -415,8 +416,11 @@ function OwnPicture({ id, done }: { id: string; done: (page: ProspectPage) => vo
     try {
       done(await api.sendOwnPicture(id, file, file.type as OwnPictureType));
       setError(undefined);
+      toast.success("Picture uploaded");
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -586,9 +590,12 @@ function Remove({ id }: { id: string }) {
     setBusy(true);
     try {
       await api.removeTestProspect(id);
+      toast.success("Test prospect removed");
       void navigate("/outreach/prospects");
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
       setBusy(false);
     }
   }

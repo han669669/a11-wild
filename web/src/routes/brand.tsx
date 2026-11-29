@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 
@@ -346,8 +347,11 @@ function NoteForm({ brandId, reload }: { brandId: string; reload: () => Promise<
       await api.brandNote(brandId, note);
       await reload();
       setNote("");
+      toast.success("Brand choice saved");
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }

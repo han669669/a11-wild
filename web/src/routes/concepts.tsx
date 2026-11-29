@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { KIND_NAMES } from "@/lib/kinds";
 import { useMe } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 import { Zoom } from "@/components/viewer";
@@ -69,8 +70,11 @@ export function Concepts() {
       await api.pickConcepts(batch.id, { picks: ids.map((ideaId) => ({ ideaId, ownerSaid: (chosen[ideaId] ?? "").trim() })) });
       setChosen({});
       await reload();
+      toast.success("Concept picks saved");
     } catch (cause) {
-      setFailure(describeError(cause));
+      const msg = describeError(cause);
+      setFailure(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }

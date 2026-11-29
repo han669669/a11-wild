@@ -372,6 +372,10 @@ describe("a11-wild end-to-end browser verification", () => {
       await page.getByRole("link", { name: /^brands/i }).first().click();
       await page.waitForURL(`${baseUrl}/brands`);
       await page.getByText("Wongi").first().waitFor({ state: "visible" });
+      await page.getByRole("link", { name: /wongi/i }).first().click();
+      await page.getByLabel(/a choice for this brand/i).fill("Keep the foil pouch centred.");
+      await page.getByRole("button", { name: /keep it/i }).click();
+      await page.getByRole("status").filter({ hasText: "Brand choice saved" }).waitFor({ state: "visible" });
 
       await page.getByRole("button", { name: /^more/i }).first().click();
       await page.getByRole("link", { name: /^spend/i }).first().click();
@@ -380,7 +384,7 @@ describe("a11-wild end-to-end browser verification", () => {
 
       await page.getByRole("link", { name: /^studio/i }).first().click();
       await page.waitForURL(`${baseUrl}/`);
-      return "Studio menu navigated to /brands (Wongi loaded), More -> /spend (Monthly cap loaded), and back to / with zero 5xx or page errors";
+      return "Studio menu navigated to /brands (Wongi + Brand choice saved toast), More -> /spend (Monthly cap loaded), and back to / with zero 5xx or page errors";
     });
   });
 
@@ -399,7 +403,12 @@ describe("a11-wild end-to-end browser verification", () => {
       // Open the full-screen viewer on the first ad and verify counter + close button.
       await page.locator("article button, button:has(img)").first().click();
       await page.getByText(/1\s*\/\s*2/).waitFor({ state: "visible" });
-      await page.getByRole("button", { name: /close/i }).waitFor({ state: "visible" });
+      await page.getByRole("button", { name: /close/i }).click();
+
+      // Verify dark-surface CRUD toast on Showcase reorder.
+      await page.getByRole("button", { name: /manage/i }).click();
+      await page.getByRole("button", { name: /move right|move down|later/i }).first().click();
+      await page.getByRole("status").filter({ hasText: "Order saved" }).waitFor({ state: "visible" });
 
       // Separate member context must receive 403 from /api/showcase (checked inside runScenario so failures mark the report FAIL).
       const memberCtx = await browser.newContext();
@@ -412,7 +421,7 @@ describe("a11-wild end-to-end browser verification", () => {
       } finally {
         await memberCtx.close();
       }
-      return `Loaded ${loadedImages} real images, opened full-screen viewer (1 / 2), and blocked member with 403`;
+      return `Loaded ${loadedImages} real images, opened full-screen viewer (1 / 2), verified dark Showcase reorder toast, and blocked member with 403`;
     });
   });
 
@@ -432,7 +441,7 @@ describe("a11-wild end-to-end browser verification", () => {
     });
   });
 
-  it("5. unauthenticated client opens /c/<token> pack link and views ads without signing in", async () => {
+  it("5. unauthenticated client opens /c/<token> pack link, views ads, and gets toast on comment", async () => {
     await runScenario("Unauthenticated Client Pack portal", "05-client-pack.png", undefined, async (page) => {
       await page.goto(`${baseUrl}${packPath}`, { waitUntil: "networkidle" });
       await page.getByText("The skin, done right").first().waitFor({ state: "visible" });
@@ -440,7 +449,11 @@ describe("a11-wild end-to-end browser verification", () => {
         Array.from(document.querySelectorAll("img")).filter((img) => img.complete && img.naturalWidth > 0).length,
       );
       expect(loadedImages).toBeGreaterThanOrEqual(1);
-      return `Opened ${packPath} without sign-in; rendered headline and ${loadedImages} real pack images`;
+
+      await page.getByLabel(/write a comment/i).fill("Looks clean and clear.");
+      await page.getByRole("button", { name: /send the comment/i }).click();
+      await page.getByRole("status").filter({ hasText: "Comment sent" }).waitFor({ state: "visible" });
+      return `Opened ${packPath} without sign-in; rendered headline, ${loadedImages} real pack images, and Comment sent toast`;
     });
   });
 });

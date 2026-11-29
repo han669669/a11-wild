@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { when } from "@/lib/when";
 import { useMe } from "@/lib/session";
 
@@ -44,8 +45,11 @@ export function Connections() {
     try {
       const updated = await (action === "approve" ? api.approveClient(clientId) : api.revokeClient(clientId));
       setClients((list) => list?.map((client) => (client.clientId === clientId ? updated : client)));
+      toast.success(action === "approve" ? "Connection approved" : "Connection revoked", { id: `client-${clientId}` });
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg, { id: `client-${clientId}` });
       await load();
     } finally {
       setBusy(undefined);

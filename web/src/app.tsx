@@ -2,6 +2,7 @@ import type { Me } from "@a11-wild/shared";
 import { useEffect, useState } from "react";
 import { Route, Routes } from "react-router";
 import { Shell } from "@/components/shell";
+import { Toaster } from "@/components/toast";
 import { ApiError, api } from "@/lib/api";
 import { SessionProvider } from "@/lib/session";
 import { Board } from "@/routes/board";
@@ -29,11 +30,14 @@ type Session = { state: "loading" } | { state: "signed-out"; failed: boolean } |
 /** A client's pack opens with no sign-in: its link is the key. Everything else is the dashboard. */
 export function App() {
   return (
-    <Routes>
-      <Route path="c/:token" element={<Pack />} />
-      <Route path="client/:token" element={<Client />} />
-      <Route path="*" element={<Dashboard />} />
-    </Routes>
+    <>
+      <Routes>
+        <Route path="c/:token" element={<Pack />} />
+        <Route path="client/:token" element={<Client />} />
+        <Route path="*" element={<Dashboard />} />
+      </Routes>
+      <Toaster />
+    </>
   );
 }
 

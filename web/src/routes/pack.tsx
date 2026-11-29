@@ -8,6 +8,7 @@ import { NOTE, PILL, Viewer, ZOOM, ZoomMark } from "@/components/viewer";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 
@@ -311,8 +312,11 @@ function AskForChange({ door, adName, onSent }: { door: string; adName: string; 
       setText("");
       setOpen(false);
       setState({ busy: false });
+      toast.success("Change request sent");
     } catch (cause) {
-      setState({ busy: false, error: describeError(cause) });
+      const msg = describeError(cause);
+      setState({ busy: false, error: msg });
+      toast.error(msg);
     }
   }
   return (
@@ -360,8 +364,11 @@ function Comments({ comments, door, onSent }: { comments: Shown[]; door?: string
       onSent(await api.packComment(door, { text }));
       setText("");
       setState({ busy: false });
+      toast.success("Comment sent");
     } catch (cause) {
-      setState({ busy: false, error: describeError(cause) });
+      const msg = describeError(cause);
+      setState({ busy: false, error: msg });
+      toast.error(msg);
     }
   }
   return (
@@ -404,24 +411,39 @@ function Results({ door }: { door: string }) {
   const [files, setFiles] = useState<Sent[]>([]);
 
   async function send(list: FileList | null) {
-    for (const file of Array.from(list ?? [])) {
+    const incoming = Array.from(list ?? []);
+    if (incoming.length === 0) return;
+    let uploaded = 0;
+    let failed = 0;
+    for (const file of incoming) {
       const set = (entry: Sent) => setFiles((all) => [...all.filter((other) => other.name !== file.name), entry]);
       const type = typeOf(file.name);
       if (!type || !Object.hasOwn(UPLOAD_TYPES, type)) {
         set({ name: file.name, state: "failed", message: "Send a JPEG or PNG screenshot, or a CSV export." });
+        failed += 1;
         continue;
       }
       if (file.size > UPLOAD_MAX_BYTES) {
         set({ name: file.name, state: "failed", message: "A file can be up to 10 MB." });
+        failed += 1;
         continue;
       }
       set({ name: file.name, state: "sending" });
       try {
         await api.sendResult(door, file, type);
         set({ name: file.name, state: "sent" });
+        uploaded += 1;
       } catch (cause) {
         set({ name: file.name, state: "failed", message: describeError(cause) });
+        failed += 1;
       }
+    }
+    if (uploaded > 0 && failed === 0) {
+      toast.success(uploaded === 1 ? "Results uploaded" : `${uploaded} results uploaded`, { id: "pack-results-upload" });
+    } else if (uploaded > 0 && failed > 0) {
+      toast.error(`${uploaded} uploaded, ${failed} failed`, { id: "pack-results-upload" });
+    } else if (failed > 0) {
+      toast.error(failed === 1 ? "Upload failed" : `${failed} uploads failed`, { id: "pack-results-upload" });
     }
   }
 

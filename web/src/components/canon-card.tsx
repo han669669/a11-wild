@@ -4,6 +4,7 @@ import { Card } from "@/components/page";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { when } from "@/lib/when";
 
 export const FIELD = "w-full rounded-lg border border-border bg-background px-3 py-2 text-body focus-visible:outline-2 focus-visible:outline-offset-2";
@@ -45,7 +46,9 @@ export function CanonCard({ scope, name, canon, versions, isOwner, empty, reload
     try {
       await work();
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setBusy(false);
     }
@@ -57,6 +60,7 @@ export function CanonCard({ scope, name, canon, versions, isOwner, empty, reload
       await api.saveCanon(text, reason, scope);
       await reload();
       setEditing(false);
+      toast.success("Canon saved");
     });
   };
 
@@ -64,10 +68,12 @@ export function CanonCard({ scope, name, canon, versions, isOwner, empty, reload
     event.preventDefault();
     return run(async () => {
       if (!old) return;
-      await api.restoreCanon(old.version, back, scope);
+      const version = old.version;
+      await api.restoreCanon(version, back, scope);
       await reload();
       setOld(undefined);
       setBack("");
+      toast.success(`Restored version ${version}`);
     });
   };
 

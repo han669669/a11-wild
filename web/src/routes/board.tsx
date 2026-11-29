@@ -11,6 +11,7 @@ import { api, describeError } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { KIND_NAMES } from "@/lib/kinds";
 import { useMe } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 import { Zoom } from "@/components/viewer";
@@ -132,12 +133,16 @@ function IdeaSection({ batchId, entry, number, canPick, asked, onSaved }: { batc
     setSaving(true);
     setError(undefined);
     try {
+      const picked = chosen !== null;
       await api.pick(batchId, { ideaId: idea.id, imageId: chosen, ownerSaid: said });
       setChosen(undefined);
       setSaid("");
       await onSaved();
+      toast.success(picked ? "Draft picked" : "Idea passed");
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
     } finally {
       setSaving(false);
     }

@@ -8,6 +8,7 @@ import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Zoom } from "@/components/viewer";
 import { api, describeError, type ProspectWrite } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 
 export const STAGES: Record<OutreachStage, { label: string; color: "green" | "amber" | "gray" | "red" }> = {
@@ -145,18 +146,65 @@ export function Findings({ findings, dark }: { findings: string[]; dark?: boolea
   );
 }
 
+const STAGE_TOAST: Record<"in_talks" | "client" | "lost" | "parked" | "auto", string> = {
+  in_talks: "Moved to in talks",
+  client: "Marked as client",
+  lost: "Marked as lost",
+  parked: "Prospect parked",
+  auto: "Stage set to automatic",
+};
+
+function describeProspectWrite(change: ProspectWrite): string {
+  switch (change.action) {
+    case "ad":
+      return change.body.yes ? "Ad approved" : "Ad declined";
+    case "sent":
+      return "Marked as sent";
+    case "unsent":
+      return "Marked as not sent";
+    case "reply":
+      return "Reply logged";
+    case "stage":
+      return STAGE_TOAST[change.body.stage];
+    case "note":
+      return "Note saved";
+    case "channel":
+      return "Channel updated";
+    case "kind":
+      return "Kind updated";
+    case "pick":
+      return "Draft picked";
+    case "none":
+      return "Drafts declined";
+    case "words":
+      return "Wording feedback saved";
+    case "answered":
+      return "Marked as answered";
+    case "optout":
+      return "Prospect opted out";
+    case "choose":
+      return "Brand cleared to contact";
+    default:
+      return (change as { action: string }).action === "route" ? "Route checked" : "Saved";
+  }
+}
+
 /** Runs one write and says in words why it failed. `failed` is the action that failed, so a page shows the reason beside that action. */
 export function useWrite(id: string, done: (page: ProspectPage) => void) {
   const [busy, setBusy] = useState<string>();
   const [failure, setFailure] = useState<{ action: ProspectWrite["action"]; error: string }>();
   async function write(change: ProspectWrite): Promise<boolean> {
     setBusy(change.action);
+    const toastId = `prospect-${id}-${change.action}`;
     try {
       done(await api.prospectWrite(id, change));
       setFailure(undefined);
+      toast.success(describeProspectWrite(change), { id: toastId });
       return true;
     } catch (cause) {
-      setFailure({ action: change.action, error: describeError(cause) });
+      const msg = describeError(cause);
+      setFailure({ action: change.action, error: msg });
+      toast.error(msg, { id: toastId });
       return false;
     } finally {
       setBusy(undefined);

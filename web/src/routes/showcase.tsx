@@ -12,6 +12,7 @@ import { Link } from "react-router";
 import { Viewer } from "@/components/viewer";
 import { api, describeError } from "@/lib/api";
 import { useMe } from "@/lib/session";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 
 const BY_EXT: Record<string, ShowcaseUploadType> = {
@@ -91,8 +92,11 @@ export function Showcase() {
     try {
       const saved = await api.reorderShowcase(next.map((item) => item.id));
       setValue({ ...page, items: saved.items });
+      toast.success("Order saved", { id: "showcase-reorder" });
     } catch (cause: unknown) {
-      setNotice(describeError(cause));
+      const msg = describeError(cause);
+      setNotice(msg);
+      toast.error(msg, { id: "showcase-reorder" });
       void reload();
     } finally {
       setBusyId(undefined);
@@ -109,8 +113,11 @@ export function Showcase() {
       const next = page.items.filter((entry) => entry.id !== item.id);
       setValue({ ...page, items: next });
       if (brand !== "all" && !next.some((entry) => entry.brand === brand)) setBrand("all");
+      toast.success("Removed from Showcase");
     } catch (cause: unknown) {
-      setNotice(describeError(cause));
+      const msg = describeError(cause);
+      setNotice(msg);
+      toast.error(msg);
     } finally {
       setBusyId(undefined);
     }
@@ -534,6 +541,7 @@ function AddAdForm({ onAdded }: { onAdded: () => void }) {
         kinds,
         ...(kinds.length === 1 && kinds[0] === "v1" ? { loose: true } : {}),
       });
+      toast.success("Added to Showcase");
       onAdded();
     } catch (cause: unknown) {
       setError(describeError(cause));
@@ -617,6 +625,7 @@ function EditAdDialog({
         why: why.trim(),
         kinds,
       });
+      toast.success("Showcase ad updated");
       onSaved(updated);
     } catch (cause: unknown) {
       setError(describeError(cause));

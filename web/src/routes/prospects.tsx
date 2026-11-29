@@ -7,6 +7,7 @@ import { BrandLine, CHANNELS, Failure, OutreachTabs, STAGES, STEPS, TAP } from "
 import { Card, Empty, Fold, PageHeader, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { api, describeError, type ProspectFilter } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { dayName } from "@/lib/when";
 
@@ -187,9 +188,12 @@ function TestProspect() {
     setBusy(true);
     try {
       const { id } = await api.makeTestProspect({ ...(whatsapp.trim() ? { whatsapp: whatsapp.trim() } : {}), ...(email.trim() ? { email: email.trim() } : {}) });
+      toast.success("Test prospect created");
       void navigate(`/outreach/prospects/${id}`);
     } catch (cause) {
-      setError(describeError(cause));
+      const msg = describeError(cause);
+      setError(msg);
+      toast.error(msg);
       setBusy(false);
     }
   }

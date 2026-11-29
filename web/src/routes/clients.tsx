@@ -5,6 +5,7 @@ import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page"
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
+import { toast } from "@/lib/toast";
 import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 import { CHANGE_KIND, changeStatus } from "./pack";
@@ -32,8 +33,12 @@ export function Clients() {
     try {
       const comment = await api.markComment(packId, id, to);
       setChanged((all) => ({ ...all, [comment.id]: comment }));
+      const label = "hidden" in to ? (to.hidden ? "Comment hidden" : "Comment shown") : `Status set to ${STATUS_BUTTON[to.status]}`;
+      toast.success(label, { id: `comment-${id}` });
     } catch (cause) {
-      setFailure(describeError(cause));
+      const msg = describeError(cause);
+      setFailure(msg);
+      toast.error(msg, { id: `comment-${id}` });
     }
   }
 
@@ -156,8 +161,12 @@ function Link({ client }: { client: OwnerClient }) {
       setUrl(answer.url);
       setState(action === "off" ? "off" : "on");
       setCopied(false);
+      const label = action === "make" ? "Client link created" : action === "replace" ? "Client link replaced" : "Client link turned off";
+      toast.success(label, { id: `client-link-${client.brand.id}` });
     } catch (cause) {
-      setFailure(describeError(cause));
+      const msg = describeError(cause);
+      setFailure(msg);
+      toast.error(msg, { id: `client-link-${client.brand.id}` });
     }
   }
   async function copy() {
