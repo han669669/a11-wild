@@ -12,7 +12,7 @@ const phone = () => windowIs("phone");
 describe("Shell", () => {
   it("keeps the sections of every day in the bar and the others behind More", async () => {
     renderSignedIn(<Shell />, OWNER);
-    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Studio", "Brands", "Outreach", "Packs", "Clients"]);
+    expect(screen.getAllByRole("link").map((link) => link.textContent)).toEqual(["Studio", "Showcase", "Brands", "Outreach", "Packs", "Clients"]);
     const more = screen.getByRole("button", { name: "More, other sections" });
     expect(more).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(more);
@@ -54,6 +54,7 @@ describe("Shell", () => {
     unmount();
     renderSignedIn(<Shell />, MEMBER);
     expect(screen.queryByRole("link", { name: "Outreach" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Showcase" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Packs" })).toBeInTheDocument();
   });
 
@@ -95,7 +96,7 @@ describe("Shell", () => {
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     const menu = await screen.findByRole("button", { name: waits("Outreach, more sections, 3 waiting for you") });
     await userEvent.click(menu);
-    expect(within(screen.getByRole("list")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/", "/brands", "/outreach", "/packs", "/clients", "/taste", "/calibration", "/spend", "/connections"]);
+    expect(within(screen.getByRole("list")).getAllByRole("link").map((link) => link.getAttribute("href"))).toEqual(["/", "/showcase", "/brands", "/outreach", "/packs", "/clients", "/taste", "/calibration", "/spend", "/connections"]);
     expect(screen.getByRole("link", { name: waits("Outreach, 2 waiting for you") })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: waits("Studio, 3 waiting for you") })).not.toHaveAttribute("aria-current");
     expect(screen.getByRole("button", { name: "Sign out" })).toBeInTheDocument();

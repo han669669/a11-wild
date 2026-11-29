@@ -32,6 +32,8 @@ import { PixelService } from "../../pixels/service.js";
 import { JobStore } from "../../pixels/store.js";
 import { ResultStore } from "../../results/store.js";
 import { MadeCount } from "../../made/count.js";
+import { ShowcaseService } from "../../showcase/service.js";
+import { ShowcaseStore } from "../../showcase/store.js";
 import { RenderService } from "../../render/service.js";
 import { RenderStore } from "../../render/store.js";
 import type { ProviderKeys } from "../../secrets.js";
@@ -131,6 +133,8 @@ export function studioTools(parts: StudioParts) {
   const conceptBoard = new ConceptBoardService({ batches, brands, briefs, critic, images, pictures, conceptPicks });
   const done = new DoneGate({ batches, brands, facts, truth, board, copy });
   const made = new MadeCount(table, references);
+  const showcaseStore = new ShowcaseStore(table);
+  const showcase = new ShowcaseService({ references, store: showcaseStore, pictures, made });
   const render = new RenderService({ directions, batches, brands, images, renders, picks, critic: criticStore, ledger, gate, fal, pictures, finals: board, made });
   const pixels = new PixelService({ batches, brands, images, checks, picks, board, renders, jobs, pictures, copy, directions, runner: parts.pixelRunner, now });
   const packs = new PackStore(table);
@@ -154,7 +158,7 @@ export function studioTools(parts: StudioParts) {
   const desk = new OutreachDesk({ store: outreachStore, batches, board, ledger });
   const ownPicture = new OwnPicture({ store: outreachStore, pictures });
   const outreachPicks = new OutreachPicks({ store: outreachStore, batches, board });
-  const services = { outreach: { store: outreachStore, sequence, desk, picture: ownPicture, picks: outreachPicks }, learning, proposals, brandNotes, ledger, gate, parallel, brands, facts, canon, tasteLog, swipe, reads, importer, batches, truth, images, renders, render, checks, picks, board, jobs, pixels, calibration, critic, conceptPicks, conceptBoard, directions, done, copy, meta, packs, pack, clients, comments, notices, uploads, results, made };
+  const services = { outreach: { store: outreachStore, sequence, desk, picture: ownPicture, picks: outreachPicks }, learning, proposals, brandNotes, ledger, gate, parallel, brands, facts, canon, tasteLog, swipe, reads, importer, batches, truth, images, renders, render, checks, picks, board, jobs, pixels, calibration, critic, conceptPicks, conceptBoard, directions, done, copy, meta, packs, pack, clients, comments, notices, uploads, results, made, references, showcase, showcaseStore };
   const tools: ToolDefinition[] = [
     ...coreTools(config),
     ...spendTools({ ledger, gate }),

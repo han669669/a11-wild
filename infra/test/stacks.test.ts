@@ -193,7 +193,7 @@ describe("studio stack", () => {
     const csp = JSON.stringify(policy?.Properties.ResponseHeadersPolicyConfig.SecurityHeadersConfig.ContentSecurityPolicy.ContentSecurityPolicy);
     expect(csp).toMatch(/default-src 'self'.*frame-ancestors 'none'/);
     // The bucket's own regional host name, made at deploy: no wildcard and no other host.
-    expect(csp).toMatch(/img-src 'self' data: blob: https:\/\/",\{"Fn::GetAtt":\["DataPictures[A-Z0-9]+","RegionalDomainName"\]\},"; font-src/);
+    expect(csp).toMatch(/img-src 'self' data: blob: https:\/\/",\{"Fn::GetAtt":\["DataPictures[A-Z0-9]+","RegionalDomainName"\]\},"; media-src 'self' https:\/\/",\{"Fn::GetAtt":\["DataPictures[A-Z0-9]+","RegionalDomainName"\]\},"; font-src/);
     expect(csp).not.toMatch(/\*/);
     // A results file goes from the pack page to that same bucket, and nowhere else.
     expect(csp).toMatch(/connect-src 'self' https:\/\/",\{"Fn::GetAtt":\["DataPictures[A-Z0-9]+","RegionalDomainName"\]\},"; frame-ancestors/);

@@ -15,10 +15,10 @@ export function Outreach() {
 
   if (today === undefined) {
     return (
-      <div className="reading">
+      <>
         <Header />
         <Loading error={error} />
-      </div>
+      </>
     );
   }
   const done = () => void reload();
@@ -65,7 +65,7 @@ export function Outreach() {
   const rest = sections.filter((section) => section.lines.length === 0).map((section) => section.none);
 
   return (
-    <div className="reading">
+    <>
       <Header />
       <Step who={waits > 0 ? "you" : "nobody"} left={`${today.firstsSent} of ${today.daily} first messages sent today`}>
         {waits > 0 ? `${waits === 1 ? "1 thing waits" : `${waits} things wait`} for you today, ${dayName(today.day)}.` : `Nothing waits for you today, ${dayName(today.day)}.`}
@@ -86,7 +86,7 @@ export function Outreach() {
         </Section>
       ))}
       {open.length > 0 && rest.length > 0 ? <p className="mt-10 text-body text-muted-foreground">Nothing else today: {listOf(rest)}.</p> : null}
-    </div>
+    </>
   );
 }
 

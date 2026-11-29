@@ -53,7 +53,10 @@ function MadeLine() {
       </dl>
       {value.chosen > 0 ? (
         <p className="mt-3 text-caption text-muted-foreground">
-          That is 1 best ad for about every {number(Math.round(value.images / value.chosen))} images. Your best ads are the reference ads you gave the studio.
+          That is 1 best ad for about every {number(Math.round(value.images / value.chosen))} images. Your best ads are the reference ads you gave the studio.{" "}
+          <Link to="/showcase" className="text-foreground underline underline-offset-4">
+            Open Showcase
+          </Link>
         </p>
       ) : null}
     </section>

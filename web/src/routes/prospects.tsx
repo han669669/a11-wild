@@ -38,7 +38,7 @@ export function Prospects() {
   const first = rows.some((row) => rank(row) < WAITS.length);
 
   return (
-    <div className="reading">
+    <>
       <PageHeader title="Prospects" lead="Every brand of your list, without its number and address, which are on the brand's own page." />
       <OutreachTabs />
       {page === undefined ? (
@@ -105,7 +105,7 @@ export function Prospects() {
           </div>
         </>
       )}
-    </div>
+    </>
   );
 }
 

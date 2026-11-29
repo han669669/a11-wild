@@ -23,11 +23,11 @@ export function Prospect() {
   const { value: page, error, setValue } = useLoad(load);
 
   return (
-    <div className="reading">
+    <>
       <PageHeader title="Prospect" lead="One brand of your list, with its number and its address shown only to you." />
       <OutreachTabs />
       {page === undefined ? <Loading error={error} /> : <Body page={page} done={setValue} />}
-    </div>
+    </>
   );
 }
 

@@ -40,6 +40,11 @@ export interface Table {
    * With `ceiling`, adds only while the new value stays at or under it, and returns false otherwise.
    */
   add(pk: string, sk: string, attribute: string, amount: number, options?: { ceiling?: number }): Promise<boolean>;
+  /**
+   * Sets one attribute without replacing the rest of the item.
+   * With `ifExists`, skips missing items and returns false so a deleted item is never revived.
+   */
+  set(pk: string, sk: string, attribute: string, value: unknown, options?: { ifExists?: boolean }): Promise<boolean>;
 }
 
 export class DynamoTable implements Table {
@@ -154,6 +159,25 @@ export class DynamoTable implements Table {
           ...(ceiling !== undefined
             ? { ConditionExpression: "attribute_not_exists(#attribute) OR #attribute <= :room" }
             : {}),
+        }),
+      );
+      return true;
+    } catch (error) {
+      if (error instanceof ConditionalCheckFailedException) return false;
+      throw error;
+    }
+  }
+
+  async set(pk: string, sk: string, attribute: string, value: unknown, options: { ifExists?: boolean } = {}): Promise<boolean> {
+    try {
+      await this.doc.send(
+        new UpdateCommand({
+          TableName: this.tableName,
+          Key: { pk, sk },
+          UpdateExpression: "SET #attribute = :value",
+          ExpressionAttributeNames: { "#attribute": attribute },
+          ExpressionAttributeValues: { ":value": value },
+          ...(options.ifExists ? { ConditionExpression: "attribute_exists(pk)" } : {}),
         }),
       );
       return true;

@@ -14,6 +14,7 @@ type Item = { to: string; label: string; ownerOnly?: true; count?: keyof Attenti
 /** The sections of every day. They stay in the bar when the window has room. */
 const MAIN: readonly Item[] = [
   { to: "/", label: "Studio", count: "studio" },
+  { to: "/showcase", label: "Showcase", ownerOnly: true },
   { to: "/brands", label: "Brands" },
   { to: "/outreach", label: "Outreach", ownerOnly: true, count: "outreach" },
   { to: "/packs", label: "Packs" },

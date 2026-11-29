@@ -1,4 +1,4 @@
-import { type BrandKit, type BrandPage, type BrandSummary, CANON_SCOPES, type CanonScope, type ScopedCanon, type TastePage } from "@a11-wild/shared";
+import { BATCH_KINDS, type BrandKit, type BrandPage, type BrandSummary, CANON_SCOPES, type CanonScope, type ScopedCanon, SHOWCASE_UPLOAD_MAX_BYTES, type TastePage } from "@a11-wild/shared";
 import type { Hono, MiddlewareHandler } from "hono";
 import { z } from "zod";
 import type { Deps } from "../app.js";
@@ -18,6 +18,23 @@ const LEARNING_SHOWN = 50;
 const SAID = z.strictObject({ ideaId: z.string().min(1).max(64), ownerSaid: z.string().min(1).max(1000) });
 const CONCEPT_PICK = z.strictObject({ picks: z.array(SAID).length(3), passes: z.array(SAID).max(30).optional() });
 const PICK = z.strictObject({ ideaId: z.string().min(1).max(64), imageId: z.string().min(1).max(64).nullable(), ownerSaid: z.string().min(1).max(2000) });
+const SHOWCASE_UPLOAD = z.strictObject({ type: z.string().min(1).max(40), bytes: z.number().int().min(1).max(SHOWCASE_UPLOAD_MAX_BYTES) });
+const SHOWCASE_CREATE = z.strictObject({
+  uploadId: z.string().min(1).max(64),
+  brand: z.string().trim().min(1).max(80),
+  title: z.string().trim().min(1).max(200),
+  why: z.string().trim().min(1).max(500),
+  kinds: z.array(z.enum(BATCH_KINDS)).min(1).max(3).default(["v2", "v3"]),
+  loose: z.boolean().optional(),
+});
+const SHOWCASE_UPDATE = z.strictObject({
+  brand: z.string().trim().min(1).max(80).optional(),
+  title: z.string().trim().min(1).max(200).optional(),
+  why: z.string().trim().min(1).max(500).optional(),
+  kinds: z.array(z.enum(BATCH_KINDS)).min(1).max(3).optional(),
+  loose: z.boolean().optional(),
+});
+const SHOWCASE_REORDER = z.strictObject({ ids: z.array(z.string().min(1).max(64)).max(100) });
 
 /** The dashboard's read of what the studio knows: brands, facts, truth sheets, taste and spend. */
 export function studioRoutes(
@@ -26,7 +43,7 @@ export function studioRoutes(
   session: MiddlewareHandler<SessionEnv>,
   ownerWrite: readonly [MiddlewareHandler<SessionEnv>, MiddlewareHandler, MiddlewareHandler<SessionEnv>],
 ): void {
-  const { brands, facts, truth, batches, ledger, canon, tasteLog, swipe, board, calibration, done, conceptBoard, conceptPicks, learning, proposals, brandNotes, made } = deps.studio;
+  const { brands, facts, truth, batches, ledger, canon, tasteLog, swipe, board, calibration, done, conceptBoard, conceptPicks, learning, proposals, brandNotes, made, showcase } = deps.studio;
   /** The scope a request names. A brand's scope names a brand the studio has. */
   async function scopeIn(input: { kind: CanonScope["kind"]; brandId?: string | undefined } | undefined): Promise<CanonScope> {
     const scope = scopeOf(input);
@@ -94,6 +111,71 @@ export function studioRoutes(
 
   /** The pictures made beside the ads kept. The owner's alone: it counts the work of his earlier tools too. */
   routes.get("/api/made", session, requireOwner, async (c) => c.json(await made.read()));
+
+  /** The owner's private showcase: best ads (shared with AI references), showreel, and appendix. */
+  routes.get("/api/showcase", session, requireOwner, async (c) => c.json(await showcase.page()));
+
+  routes.post("/api/showcase/upload", ...ownerWrite, async (c) => {
+    const body = SHOWCASE_UPLOAD.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: "bad_request", message: "Send the picture type and byte size (up to 8 MB)." }, 400);
+    try {
+      return c.json(await showcase.startUpload(body.data));
+    } catch (error) {
+      return c.json(refused(error), 400);
+    }
+  });
+
+  routes.post("/api/showcase/items", ...ownerWrite, async (c) => {
+    const body = SHOWCASE_CREATE.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: "bad_request", message: "Send the upload id, brand, title and why." }, 400);
+    try {
+      const created = await showcase.createItem({
+        uploadId: body.data.uploadId,
+        brand: body.data.brand,
+        title: body.data.title,
+        why: body.data.why,
+        kinds: body.data.kinds,
+        ...(body.data.loose !== undefined ? { loose: body.data.loose } : {}),
+        savedBy: c.get("session").email,
+      });
+      log.info("showcase_item_added", { id: created.id, by: c.get("session").sub });
+      return c.json(created, 201);
+    } catch (error) {
+      return c.json(refused(error), 400);
+    }
+  });
+
+  routes.patch("/api/showcase/items/:id", ...ownerWrite, async (c) => {
+    const body = SHOWCASE_UPDATE.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: "bad_request", message: "Send valid fields to update." }, 400);
+    const patch = {
+      ...(body.data.brand !== undefined ? { brand: body.data.brand } : {}),
+      ...(body.data.title !== undefined ? { title: body.data.title } : {}),
+      ...(body.data.why !== undefined ? { why: body.data.why } : {}),
+      ...(body.data.kinds !== undefined ? { kinds: body.data.kinds } : {}),
+      ...(body.data.loose !== undefined ? { loose: body.data.loose } : {}),
+    };
+    const updated = await showcase.updateItem(c.req.param("id"), patch);
+    if (!updated) return c.json({ error: "not_found" }, 404);
+    log.info("showcase_item_updated", { id: updated.id, by: c.get("session").sub });
+    return c.json(updated);
+  });
+
+  routes.delete("/api/showcase/items/:id", ...ownerWrite, async (c) => {
+    const id = c.req.param("id");
+    const removed = await showcase.removeItem(id);
+    if (!removed) return c.json({ error: "not_found" }, 404);
+    log.info("showcase_item_removed", { id, by: c.get("session").sub });
+    return c.json({ removed: true });
+  });
+
+  routes.post("/api/showcase/reorder", ...ownerWrite, async (c) => {
+    const body = SHOWCASE_REORDER.safeParse(await c.req.json().catch(() => undefined));
+    if (!body.success) return c.json({ error: "bad_request", message: "Send the ordered list of ids." }, 400);
+    const items = await showcase.reorder(body.data.ids);
+    log.info("showcase_reordered", { count: items.length, by: c.get("session").sub });
+    return c.json({ items });
+  });
 
   routes.get("/api/taste", session, async (c) => {
     const page: TastePage = {

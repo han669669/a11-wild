@@ -1102,6 +1102,8 @@ export interface Reference {
   why: string;
   /** True for an example of "usable", not a template: new work is free to go elsewhere. */
   loose?: boolean;
+  /** Display order in the owner's showcase (lower comes first). */
+  order?: number;
   picture: PictureRef;
   addedAt: string;
   savedBy: string;
@@ -1557,4 +1559,36 @@ export interface Attention {
   /** Only the groups with something in them. Empty for a member. */
   lines: AttentionLine[];
   counts: AttentionCounts;
+}
+
+/** Allowed image types for direct owner uploads to the showcase (and references). */
+export const SHOWCASE_UPLOAD_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
+export type ShowcaseUploadType = keyof typeof SHOWCASE_UPLOAD_TYPES;
+export const SHOWCASE_UPLOAD_MAX_BYTES = 8_000_000;
+
+/** One best ad on the owner's private showcase page (also an AI reference ad). */
+export interface ShowcaseItem {
+  id: string;
+  brand: string;
+  title: string;
+  why: string;
+  kinds: BatchKind[];
+  loose?: boolean;
+  order?: number;
+  viewUrl: string;
+  addedAt: string;
+}
+
+/** Stored showcase-only media (excluded from the best-ads count and from AI writer references). */
+export interface ShowcaseMedia {
+  reel?: { key: string; title?: string; posterKey?: string };
+  appendix?: { key: string; title?: string; note?: string };
+}
+
+/** The owner's private showcase page payload. */
+export interface ShowcasePage {
+  items: ShowcaseItem[];
+  reel: { viewUrl: string; posterUrl?: string; title?: string } | null;
+  appendix: { viewUrl: string; title?: string; note?: string } | null;
+  imagesMade: number;
 }

@@ -1,0 +1,151 @@
+import { randomUUID } from "node:crypto";
+import {
+  type BatchKind,
+  type Reference,
+  SHOWCASE_UPLOAD_MAX_BYTES,
+  SHOWCASE_UPLOAD_TYPES,
+  type ShowcaseItem,
+  type ShowcasePage,
+  type ShowcaseUploadType,
+} from "@a11-wild/shared";
+import type { MadeCount } from "../made/count.js";
+import { Refusal } from "../mcp/registry.js";
+import { type Pictures, pictureType } from "../pictures/store.js";
+import { type References, REFERENCES_MAX } from "../taste/references.js";
+import type { ShowcaseStore } from "./store.js";
+
+const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const SHOWCASE_LINK_SECONDS = 3600;
+const isUploadType = (type: string): type is ShowcaseUploadType => Object.hasOwn(SHOWCASE_UPLOAD_TYPES, type);
+const inboxKey = (uploadId: string) => `outreach/inbox/showcase/${uploadId}`;
+
+interface Deps {
+  references: References;
+  store: ShowcaseStore;
+  pictures: Pictures;
+  made: MadeCount;
+}
+
+/** Owner-only showcase service: reads and manages the owner's best ads (shared with AI references) and showcase-only media. */
+export class ShowcaseService {
+  constructor(private readonly deps: Deps) {}
+
+  private async toItem(ref: Reference): Promise<ShowcaseItem> {
+    return {
+      id: ref.id,
+      brand: ref.brand,
+      title: ref.title,
+      why: ref.why,
+      kinds: ref.kinds,
+      ...(ref.loose ? { loose: true } : {}),
+      ...(ref.order !== undefined ? { order: ref.order } : {}),
+      viewUrl: await this.deps.pictures.viewUrl(ref.picture.key, SHOWCASE_LINK_SECONDS),
+      addedAt: ref.addedAt,
+    };
+  }
+
+  async page(): Promise<ShowcasePage> {
+    const [refs, media, made] = await Promise.all([
+      this.deps.references.all(),
+      this.deps.store.get(),
+      this.deps.made.read(),
+    ]);
+    const [items, reel, appendix] = await Promise.all([
+      Promise.all(refs.map((ref) => this.toItem(ref))),
+      media.reel
+        ? Promise.all([
+            this.deps.pictures.viewUrl(media.reel.key, SHOWCASE_LINK_SECONDS),
+            media.reel.posterKey ? this.deps.pictures.viewUrl(media.reel.posterKey, SHOWCASE_LINK_SECONDS) : undefined,
+          ]).then(([viewUrl, posterUrl]) => ({
+            viewUrl,
+            ...(posterUrl ? { posterUrl } : {}),
+            ...(media.reel?.title ? { title: media.reel.title } : {}),
+          }))
+        : null,
+      media.appendix
+        ? this.deps.pictures.viewUrl(media.appendix.key, SHOWCASE_LINK_SECONDS).then((viewUrl) => ({
+            viewUrl,
+            ...(media.appendix?.title ? { title: media.appendix.title } : {}),
+            ...(media.appendix?.note ? { note: media.appendix.note } : {}),
+          }))
+        : null,
+    ]);
+    return { items, reel, appendix, imagesMade: made.images };
+  }
+
+  async startUpload(input: { type: string; bytes: number }): Promise<{ uploadId: string; putUrl: string }> {
+    if (!isUploadType(input.type)) throw new Refusal("The picture must be a JPEG, PNG or WebP.");
+    if (!Number.isInteger(input.bytes) || input.bytes < 1 || input.bytes > SHOWCASE_UPLOAD_MAX_BYTES) {
+      throw new Refusal("The picture can be up to 8 MB.");
+    }
+    if ((await this.deps.references.count()) >= REFERENCES_MAX) {
+      throw new Refusal(`The studio keeps ${REFERENCES_MAX} best ads or fewer.`);
+    }
+    const uploadId = randomUUID();
+    return {
+      uploadId,
+      putUrl: await this.deps.pictures.putUrl(inboxKey(uploadId), input.type, input.bytes),
+    };
+  }
+
+  async createItem(input: {
+    uploadId: string;
+    brand: string;
+    title: string;
+    why: string;
+    kinds: BatchKind[];
+    loose?: boolean;
+    savedBy: string;
+  }): Promise<ShowcaseItem> {
+    if (!ID.test(input.uploadId)) throw new Refusal("This is not the id of an upload.");
+    const existing = await this.deps.references.all();
+    if (existing.length >= REFERENCES_MAX) {
+      throw new Refusal(`The studio keeps ${REFERENCES_MAX} best ads or fewer.`);
+    }
+    const inbox = inboxKey(input.uploadId);
+    const body = await this.deps.pictures.read(inbox, SHOWCASE_UPLOAD_MAX_BYTES);
+    if (!body) throw new Refusal("The picture did not arrive, or it is over 8 MB. Choose it again.");
+    const kind = pictureType(body);
+    if (!kind || !isUploadType(kind.type)) {
+      await this.deps.pictures.remove(inbox);
+      throw new Refusal("This file is not a JPEG, PNG or WebP picture. Nothing of it was kept.");
+    }
+    const key = `references/${input.uploadId}.${kind.ext}`;
+    await this.deps.pictures.put(key, body, kind.type);
+    await this.deps.pictures.remove(inbox);
+    const minOrder = existing.reduce((min, ref) => (ref.order !== undefined && ref.order < min ? ref.order : min), 0);
+    const saved = await this.deps.references.add({
+      brand: input.brand,
+      title: input.title,
+      why: input.why,
+      kinds: [...new Set(input.kinds)],
+      ...(input.loose ? { loose: true } : {}),
+      order: minOrder - 1,
+      picture: { key, sourceUrl: "owner:upload" },
+      savedBy: input.savedBy,
+    });
+    return this.toItem(saved);
+  }
+
+  async updateItem(
+    id: string,
+    patch: Partial<Pick<Reference, "brand" | "title" | "why" | "kinds" | "loose">>,
+  ): Promise<ShowcaseItem | undefined> {
+    const updated = await this.deps.references.update(id, patch);
+    return updated ? this.toItem(updated) : undefined;
+  }
+
+  async removeItem(id: string): Promise<boolean> {
+    const removed = await this.deps.references.remove(id);
+    if (!removed) return false;
+    if (removed.picture.key.startsWith("references/")) {
+      await this.deps.pictures.remove(removed.picture.key);
+    }
+    return true;
+  }
+
+  async reorder(ids: string[]): Promise<ShowcaseItem[]> {
+    const updated = await this.deps.references.reorder(ids);
+    return Promise.all(updated.map((ref) => this.toItem(ref)));
+  }
+}

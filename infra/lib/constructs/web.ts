@@ -19,6 +19,7 @@ const contentSecurityPolicy = (picturesDomainName: string) =>
     "script-src 'self'",
     "style-src 'self' 'unsafe-inline'",
     `img-src 'self' data: blob: https://${picturesDomainName}`,
+    `media-src 'self' https://${picturesDomainName}`,
     "font-src 'self'",
     // The pack page sends a client's results file to a signed link of the picture store.
     `connect-src 'self' https://${picturesDomainName}`,

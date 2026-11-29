@@ -45,4 +45,12 @@ export class MemoryTable implements Table {
     this.items.set(key, { ...item, [attribute]: next });
     return true;
   }
+
+  async set(pk: string, sk: string, attribute: string, value: unknown, options: { ifExists?: boolean } = {}): Promise<boolean> {
+    const key = this.key(pk, sk);
+    const item = this.items.get(key);
+    if (options.ifExists && !item) return false;
+    this.items.set(key, { ...(item ?? { pk, sk }), [attribute]: structuredClone(value) });
+    return true;
+  }
 }

@@ -18,6 +18,7 @@ import { Pack } from "@/routes/pack";
 import { Packs } from "@/routes/packs";
 import { Prospect } from "@/routes/prospect";
 import { Prospects } from "@/routes/prospects";
+import { Showcase } from "@/routes/showcase";
 import { SignedOut } from "@/routes/signed-out";
 import { Spend } from "@/routes/spend";
 import { Taste } from "@/routes/taste";
@@ -57,6 +58,7 @@ function Dashboard() {
   return (
     <SessionProvider value={session.me}>
       <Routes>
+        <Route path="showcase" element={<Showcase />} />
         <Route element={<Shell />}>
           <Route index element={<Home />} />
           <Route path="brands" element={<Brands />} />

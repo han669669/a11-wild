@@ -1,4 +1,4 @@
-import type { Attention, OwnPictureType, ChangeKind, ChangeStatus, ClientLink, ClientView, Made, OwnerClient, PackComment, PackFormat, ShownComment, UploadTable, OutreachChannel, OutreachStage, OutreachStep, OutreachTemplates, OutreachTier, ProspectPage, ProspectsPage, TemplatesPage, TodayPage, Board, BrandNote, BrandPage, CanonProposal, CanonScope, ConceptBoard, BrandSummary, CalibrationPage, CanonVersion, ClientRecord, DoneReport, Me, PackSummary, PackView, Pick, SpendSummary, TastePage } from "@a11-wild/shared";
+import type { Attention, BatchKind, OwnPictureType, ChangeKind, ChangeStatus, ClientLink, ClientView, Made, OwnerClient, PackComment, PackFormat, ShownComment, ShowcaseItem, ShowcasePage, ShowcaseUploadType, UploadTable, OutreachChannel, OutreachStage, OutreachStep, OutreachTemplates, OutreachTier, ProspectPage, ProspectsPage, TemplatesPage, TodayPage, Board, BrandNote, BrandPage, CanonProposal, CanonScope, ConceptBoard, BrandSummary, CalibrationPage, CanonVersion, ClientRecord, DoneReport, Me, PackSummary, PackView, Pick, SpendSummary, TastePage } from "@a11-wild/shared";
 
 export class ApiError extends Error {
   constructor(
@@ -82,6 +82,25 @@ export const api = {
   brand: (brandId: string) => request<BrandPage>(`/api/brands/${encodeURIComponent(brandId)}`),
   spend: () => request<SpendSummary>("/api/spend"),
   made: () => request<Made>("/api/made"),
+  showcase: () => request<ShowcasePage>("/api/showcase"),
+  uploadShowcaseAd: async (
+    file: File,
+    type: ShowcaseUploadType,
+    meta: { brand: string; title: string; why: string; kinds: BatchKind[]; loose?: boolean },
+  ) => {
+    const { uploadId, putUrl } = await send<{ uploadId: string; putUrl: string }>("/api/showcase/upload", { type, bytes: file.size });
+    const sent = await fetch(putUrl, { method: "PUT", headers: { "content-type": type }, body: file, referrerPolicy: "no-referrer" });
+    if (!sent.ok) throw new ApiError(sent.status, "upload_failed", "The picture did not arrive. Try again in a moment.");
+    return send<ShowcaseItem>("/api/showcase/items", { uploadId, ...meta });
+  },
+  updateShowcaseItem: (id: string, patch: { brand?: string; title?: string; why?: string; kinds?: BatchKind[]; loose?: boolean }) =>
+    request<ShowcaseItem>(`/api/showcase/items/${encodeURIComponent(id)}`, {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  removeShowcaseItem: (id: string) => request<{ removed: boolean }>(`/api/showcase/items/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  reorderShowcase: (ids: string[]) => send<{ items: ShowcaseItem[] }>("/api/showcase/reorder", { ids }),
   attention: () => request<Attention>("/api/attention"),
   taste: () => request<TastePage>("/api/taste"),
   canonVersion: (version: number, scope?: CanonScope) =>
