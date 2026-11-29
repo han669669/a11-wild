@@ -121,7 +121,7 @@ export function Showcase() {
       {/* Subtle ambient overhead studio light */}
       <div
         aria-hidden
-        className="pointer-events-none fixed inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_75%_55%_at_50%_-10%,rgba(255,255,255,0.065),transparent_72%)]"
+        className="pointer-events-none absolute inset-x-0 top-0 h-[420px] bg-[radial-gradient(ellipse_75%_55%_at_50%_-10%,rgba(255,255,255,0.065),transparent_72%)]"
       />
 
       {/* Quiet floating top bar */}
@@ -333,14 +333,14 @@ export function Showcase() {
               {visible.length === 0 ? (
                 <p className="mt-10 text-body text-zinc-500">No ads in the showcase yet.</p>
               ) : (
-                <div className="mt-6 columns-2 gap-3 space-y-3 sm:gap-4 sm:space-y-4 md:columns-3 lg:columns-4">
+                <div className="mt-6 grid grid-cols-2 items-start gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                   {visible.map((item, idx) => {
                     const globalIndex = items.findIndex((entry) => entry.id === item.id);
                     const busy = busyId === item.id;
                     return (
                       <article
                         key={item.id}
-                        className="group relative break-inside-avoid overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08] transition-all duration-300 hover:ring-white/25"
+                        className="group relative overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/25"
                       >
                         <button
                           type="button"
@@ -351,9 +351,8 @@ export function Showcase() {
                           <img
                             src={item.viewUrl}
                             alt={`${item.brand} — ${item.title}`}
-                            loading={idx < 8 ? "eager" : "lazy"}
                             decoding="async"
-                            className="block h-auto w-full transition-transform duration-500 ease-out group-hover:scale-[1.015]"
+                            className="block h-auto w-full"
                           />
                           <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-3 pt-10 pb-2.5 opacity-0 transition-opacity duration-200 sm:group-hover:opacity-100">
                             <p className="truncate text-micro font-medium text-white">{item.brand}</p>
