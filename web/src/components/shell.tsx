@@ -50,7 +50,7 @@ function titleForPath(pathname: string): string {
   return "Studio";
 }
 
-const LINK = "rounded-md px-2.5 py-1.5 text-body whitespace-nowrap transition-colors";
+const LINK = "t-interactive rounded-md px-2.5 py-1.5 text-body whitespace-nowrap";
 const ON = "bg-(--tint) text-foreground";
 const OFF = "text-muted-foreground hover:text-foreground";
 
@@ -141,7 +141,7 @@ export function Shell() {
       </a>
       <header className="sticky top-0 z-(--z-sticky) border-b border-border bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-5 md:gap-6">
-          <Link to="/" onMouseEnter={() => prefetchRoute("/")} className="shrink-0 rounded-sm text-title font-semibold tracking-tight transition-opacity hover:opacity-80">
+          <Link to="/" onMouseEnter={() => prefetchRoute("/")} className="t-interactive shrink-0 rounded-sm text-title font-semibold tracking-tight hover:opacity-80">
             a11 <span className="text-muted-foreground">wild</span>
           </Link>
           <nav aria-label="Sections" className="flex min-w-0 flex-1 items-center gap-1">
@@ -173,36 +173,45 @@ export function Shell() {
                 {here ? here.label : wide ? "More" : "Menu"}
                 <span className="sr-only">{here ? ", more sections" : wide ? ", other sections" : ", all sections"}</span>
                 {open ? null : <Waiting count={behind} />}
-                <ChevronDown aria-hidden className={cn("size-3.5 transition-transform", open && "rotate-180")} />
+                <ChevronDown aria-hidden className={cn("size-3.5 transition-transform duration-(--duration-fast) ease-(--ease-smooth-out) motion-reduce:transition-none", open && "rotate-180")} />
               </button>
-              {open ? (
-                <ul id="more-sections" className={cn("absolute top-full z-(--z-popover) mt-2 grid gap-0.5 rounded-lg border border-border bg-background p-1 shadow-lg", wide ? "left-0 w-48" : "right-0 w-60")}>
-                  {listed.map((item) => (
-                    <li key={item.to}>
-                      <NavLink
-                        to={item.to}
-                        end={item.to === "/"}
-                        onMouseEnter={() => prefetchRoute(item.to)}
-                        onFocus={() => prefetchRoute(item.to)}
-                        className={({ isActive }) => cn(LINK, "flex items-center justify-between gap-3", !wide && "py-2.5", isActive ? ON : OFF)}
-                      >
-                        {item.label}
-                        <Waiting count={countOf(item)} />
-                      </NavLink>
-                    </li>
-                  ))}
-                  {wide ? null : (
-                    <li className="mt-1 border-t border-border pt-1">
-                      <p className="truncate px-2.5 pt-1.5 text-caption text-muted-foreground" title={me.email}>
-                        {me.email} · {me.role}
-                      </p>
-                      <button type="button" disabled={leaving} onClick={signOut} className={cn(LINK, OFF, "block w-full py-2.5 text-left")}>
-                        Sign out
-                      </button>
-                    </li>
-                  )}
-                </ul>
-              ) : null}
+              <ul
+                id="more-sections"
+                aria-hidden={!open}
+                inert={!open}
+                data-origin={wide ? "top-left" : "top-right"}
+                className={cn(
+                  "t-dropdown absolute top-full z-(--z-popover) mt-2 grid gap-0.5 rounded-lg border border-border bg-background p-1 shadow-lg",
+                  wide ? "left-0 w-48" : "right-0 w-60",
+                  open ? "is-open" : "is-closing",
+                )}
+              >
+                {listed.map((item) => (
+                  <li key={item.to}>
+                    <NavLink
+                      to={item.to}
+                      end={item.to === "/"}
+                      tabIndex={open ? 0 : -1}
+                      onMouseEnter={() => prefetchRoute(item.to)}
+                      onFocus={() => prefetchRoute(item.to)}
+                      className={({ isActive }) => cn(LINK, "flex items-center justify-between gap-3", !wide && "py-2.5", isActive ? ON : OFF)}
+                    >
+                      {item.label}
+                      <Waiting count={countOf(item)} />
+                    </NavLink>
+                  </li>
+                ))}
+                {wide ? null : (
+                  <li className="mt-1 border-t border-border pt-1">
+                    <p className="truncate px-2.5 pt-1.5 text-caption text-muted-foreground" title={me.email}>
+                      {me.email} · {me.role}
+                    </p>
+                    <button type="button" disabled={leaving} tabIndex={open ? 0 : -1} onClick={signOut} className={cn(LINK, OFF, "block w-full py-2.5 text-left")}>
+                      Sign out
+                    </button>
+                  </li>
+                )}
+              </ul>
             </div>
           </nav>
           {wide ? (

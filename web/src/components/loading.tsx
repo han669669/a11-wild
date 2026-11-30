@@ -23,7 +23,7 @@ export function Loading({ error, onRetry, signedOut }: { error: string | undefin
   }
   return (
     <p className="text-body text-muted-foreground" aria-busy="true">
-      Loading
+      <span className="t-shimmer">Loading</span>
     </p>
   );
 }
@@ -31,7 +31,7 @@ export function Loading({ error, onRetry, signedOut }: { error: string | undefin
 /** A link to another site. It opens in a new tab, and the new page gets no handle on this one. */
 export function OutLink({ href, children }: { href: string; children: React.ReactNode }) {
   return (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-4 hover:text-foreground">
+    <a href={href} target="_blank" rel="noopener noreferrer" className="t-interactive break-all underline underline-offset-4 hover:text-foreground">
       {children}
     </a>
   );

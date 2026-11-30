@@ -7,7 +7,7 @@ import {
   type ShowcaseUploadType,
 } from "@a11-wild/shared";
 import { ArrowLeft, ChevronLeft, ChevronRight, Pencil, Play, Plus, SlidersHorizontal, Trash2, X } from "lucide-react";
-import { type FormEvent, useMemo, useRef, useState } from "react";
+import { type FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router";
 import { Viewer } from "@/components/viewer";
 import { api, describeError } from "@/lib/api";
@@ -138,7 +138,7 @@ export function Showcase() {
             <Link
               to="/"
               aria-label="Back to Studio"
-              className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-caption text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-white"
+              className="t-interactive inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-caption text-zinc-400 hover:bg-white/[0.06] hover:text-white"
             >
               <ArrowLeft className="size-3.5" />
               <span className="hidden sm:inline">Studio</span>
@@ -163,7 +163,7 @@ export function Showcase() {
                 setEditing(null);
               }}
               aria-pressed={managing}
-              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-micro transition-colors ${
+              className={`t-interactive inline-flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-micro ${
                 managing
                   ? "bg-white text-zinc-950 font-medium"
                   : "text-zinc-600 hover:bg-white/[0.05] hover:text-zinc-300"
@@ -238,9 +238,9 @@ export function Showcase() {
                         type="button"
                         onClick={startReel}
                         aria-label="Play showreel"
-                        className="group absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-black/70 via-black/15 to-transparent transition-colors hover:bg-black/30"
+                        className="t-interactive group absolute inset-0 flex flex-col items-center justify-center bg-gradient-to-t from-black/70 via-black/15 to-transparent hover:bg-black/30"
                       >
-                        <span className="grid size-16 place-items-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md transition-transform duration-200 group-hover:scale-105">
+                        <span className="t-interactive grid size-16 place-items-center rounded-full border border-white/25 bg-white/15 text-white backdrop-blur-md group-hover:scale-105">
                           <Play className="ml-0.5 size-6 fill-current" />
                         </span>
                         <span className="mt-3 text-caption font-medium tracking-wide text-white/90">
@@ -269,7 +269,7 @@ export function Showcase() {
                   <button
                     type="button"
                     onClick={() => setAdding((was) => !was)}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-caption font-medium text-zinc-950 transition-opacity hover:opacity-90"
+                    className="t-interactive inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-2 text-caption font-medium text-zinc-950 hover:opacity-90"
                   >
                     {adding ? <X className="size-3.5" /> : <Plus className="size-3.5" />}
                     {adding ? "Close" : "Add best ad"}
@@ -310,7 +310,7 @@ export function Showcase() {
                     role="tab"
                     aria-selected={brand === "all"}
                     onClick={() => setBrand("all")}
-                    className={`shrink-0 rounded-full px-3.5 py-1.5 text-caption transition-colors ${
+                    className={`t-interactive shrink-0 rounded-full px-3.5 py-1.5 text-caption ${
                       brand === "all"
                         ? "bg-white font-medium text-zinc-950"
                         : "border border-white/[0.09] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white"
@@ -325,7 +325,7 @@ export function Showcase() {
                       role="tab"
                       aria-selected={brand === name}
                       onClick={() => setBrand(name)}
-                      className={`shrink-0 rounded-full px-3.5 py-1.5 text-caption transition-colors ${
+                      className={`t-interactive shrink-0 rounded-full px-3.5 py-1.5 text-caption ${
                         brand === name
                           ? "bg-white font-medium text-zinc-950"
                           : "border border-white/[0.09] bg-white/[0.03] text-zinc-400 hover:border-white/20 hover:text-white"
@@ -347,7 +347,7 @@ export function Showcase() {
                     return (
                       <article
                         key={item.id}
-                        className="group relative overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08] transition-colors duration-200 hover:ring-white/25"
+                        className="t-interactive group relative overflow-hidden rounded-xl bg-white/[0.03] ring-1 ring-white/[0.08] hover:ring-white/25"
                       >
                         <button
                           type="button"
@@ -366,7 +366,7 @@ export function Showcase() {
                             decoding="async"
                             className="block h-auto w-full"
                           />
-                          <div className="pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-3 pt-10 pb-2.5 opacity-0 transition-opacity duration-200 sm:group-hover:opacity-100">
+                          <div className="t-interactive pointer-events-none absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/75 via-black/25 to-transparent px-3 pt-10 pb-2.5 opacity-0 sm:group-hover:opacity-100">
                             <p className="truncate text-micro font-medium text-white">{item.brand}</p>
                             <p className="truncate text-micro text-zinc-300">{item.title}</p>
                           </div>
@@ -446,7 +446,7 @@ export function Showcase() {
                   <button
                     type="button"
                     onClick={() => setViewer({ kind: "appendix" })}
-                    className="mt-6 block w-full overflow-hidden rounded-xl bg-white p-3 ring-1 ring-white/10 transition-opacity hover:opacity-95 sm:p-5"
+                    className="t-interactive mt-6 block w-full overflow-hidden rounded-xl bg-white p-3 ring-1 ring-white/10 hover:opacity-95 sm:p-5"
                     aria-label="Enlarge real cake slices reference sheet"
                   >
                     <img
@@ -634,11 +634,55 @@ function EditAdDialog({
     }
   }
 
+  const [open, setOpen] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const raf = requestAnimationFrame(() => {
+      setOpen(true);
+      dialogRef.current?.querySelector<HTMLElement>("input, button")?.focus();
+    });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !event.isComposing) {
+        event.preventDefault();
+        onClose();
+        return;
+      }
+      if (event.key !== "Tab" || !dialogRef.current) return;
+      const focusable = Array.from(
+        dialogRef.current.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+      );
+      if (focusable.length === 0) return;
+      const first = focusable[0]!;
+      const last = focusable[focusable.length - 1]!;
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      window.removeEventListener("keydown", onKeyDown);
+      previous?.focus();
+    };
+  }, [onClose]);
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm">
-      <div className="my-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-5 shadow-2xl">
+    <div className={`t-modal-backdrop fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/75 p-4 backdrop-blur-sm ${open ? "is-open" : ""}`}>
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="edit-showcase-ad-title"
+        className={`t-modal my-auto max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-2xl border border-white/15 bg-zinc-950 p-5 shadow-2xl ${open ? "is-open" : ""}`}
+      >
         <div className="flex items-center justify-between">
-          <h3 className="text-subtitle font-medium text-white">Edit Showcase Ad</h3>
+          <h3 id="edit-showcase-ad-title" className="text-subtitle font-medium text-white">Edit Showcase Ad</h3>
           <button type="button" onClick={onClose} aria-label="Close" className="rounded p-1 text-zinc-400 hover:text-white">
             <X className="size-4" />
           </button>

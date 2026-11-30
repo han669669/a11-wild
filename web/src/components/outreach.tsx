@@ -48,7 +48,7 @@ export function OutreachTabs() {
           key={tab.to}
           to={tab.to}
           end
-          className={({ isActive }) => cn("rounded-md px-3 py-2 text-body transition-colors", isActive ? "bg-(--tint) text-foreground" : "text-muted-foreground hover:text-foreground")}
+          className={({ isActive }) => cn("t-interactive rounded-md px-3 py-2 text-body", isActive ? "bg-(--tint) text-foreground" : "text-muted-foreground hover:text-foreground")}
         >
           {tab.label}
         </NavLink>
@@ -110,7 +110,11 @@ export function Findings({ findings, dark }: { findings: string[]; dark?: boolea
   const [open, setOpen] = useState(false);
   if (findings.length === 0) return null;
   const count = `The checks found ${findings.length === 1 ? "1 thing" : `${findings.length} things`}`;
-  const turn = <ChevronDown aria-hidden className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-180")} />;
+  const turn = (
+    <span className="t-acc-chevron">
+      <ChevronDown aria-hidden className="size-3.5 shrink-0" />
+    </span>
+  );
   const list = (
     <ul className={cn("grid gap-1.5", dark ? "text-left text-[14px] leading-5" : "mt-1 text-caption text-muted-foreground")}>
       {findings.map((finding) => (
@@ -136,13 +140,15 @@ export function Findings({ findings, dark }: { findings: string[]; dark?: boolea
     );
   }
   return (
-    <div className="text-caption">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="flex max-w-full items-start gap-1.5 rounded-sm text-left">
+    <div className="t-acc text-caption" data-open={open ? "true" : "false"}>
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="t-interactive flex max-w-full items-start gap-1.5 rounded-sm text-left hover:text-foreground">
         <span aria-hidden className="mt-[0.45em] size-1.5 shrink-0 rounded-full bg-[#f59e0b]" />
         <span className="min-w-0">{count}</span>
         <span className="mt-[0.15em]">{turn}</span>
       </button>
-      {open ? list : null}
+      <div className="t-acc-panel" aria-hidden={!open} inert={!open}>
+        <div className="t-acc-panel-inner">{list}</div>
+      </div>
     </div>
   );
 }

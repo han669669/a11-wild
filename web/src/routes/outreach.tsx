@@ -91,7 +91,7 @@ export function Outreach() {
             <a
               key={section.title}
               href={`#outreach-queue-${idx}`}
-              className="rounded-full border border-border bg-card px-3 py-1 text-caption text-muted-foreground transition-colors hover:text-foreground"
+              className="t-interactive rounded-full border border-border bg-card px-3 py-1 text-caption text-muted-foreground hover:text-foreground"
             >
               {section.title} <span className="ml-1 font-medium text-foreground tabular-nums">{section.lines.length}</span>
             </a>

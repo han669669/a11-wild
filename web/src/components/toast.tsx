@@ -1,5 +1,5 @@
 import { AlertCircle, Check, X } from "lucide-react";
-import { useRef, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { getToastSnapshot, subscribeToasts, toast, type ToastItem } from "@/lib/toast";
 import { cn } from "@/lib/utils";
@@ -30,8 +30,14 @@ export function Toaster() {
 
 function ToastPill({ item, dark }: { item: ToastItem; dark: boolean }) {
   const isError = item.tone === "error";
+  const [entered, setEntered] = useState(false);
   const hovered = useRef(false);
   const focused = useRef(false);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setEntered(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
 
   const maybeResume = () => {
     if (!hovered.current && !focused.current) toast.resume(item.id);
@@ -60,7 +66,8 @@ function ToastPill({ item, dark }: { item: ToastItem; dark: boolean }) {
         }
       }}
       className={cn(
-        "pointer-events-auto flex max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2 rounded-lg border px-3 py-2 text-caption backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none",
+        "t-toast pointer-events-auto flex max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2 rounded-lg border px-3 py-2 text-caption backdrop-blur-md",
+        entered && "is-open",
         dark
           ? isError
             ? "border-red-400/25 bg-zinc-900/95 text-zinc-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
@@ -81,7 +88,7 @@ function ToastPill({ item, dark }: { item: ToastItem; dark: boolean }) {
         onClick={() => toast.dismiss(item.id)}
         aria-label="Dismiss notification"
         className={cn(
-          "-mr-1 ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded transition-colors focus-visible:outline-2 focus-visible:outline-offset-1",
+          "t-interactive -mr-1 ml-1 inline-flex size-5 shrink-0 items-center justify-center rounded focus-visible:outline-2 focus-visible:outline-offset-1",
           dark ? "text-zinc-400 hover:bg-white/10 hover:text-zinc-100" : "text-muted-foreground hover:bg-(--hover) hover:text-foreground",
         )}
       >

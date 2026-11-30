@@ -1,6 +1,7 @@
 import { ChevronRight } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 import { Link } from "react-router";
+import { AccordionPanel } from "@/components/motion";
 import { cn } from "@/lib/utils";
 
 export function PageHeader({ title, lead }: { title: string; lead: string }) {
@@ -64,14 +65,14 @@ export function Ask({ about, ask, to, action, where }: { about: ReactNode; ask: 
         <p className="mt-0.5 text-body text-muted-foreground">{about}</p>
       </div>
       {action ? (
-        <Link to={to} className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-foreground px-3 py-1.5 text-body font-medium text-background transition-opacity hover:opacity-85">
+        <Link to={to} className="t-interactive inline-flex shrink-0 items-center gap-1 rounded-lg bg-foreground px-3 py-1.5 text-body font-medium text-background hover:opacity-85">
           {action}
           <ChevronRight aria-hidden className="size-3.5" />
         </Link>
       ) : (
         <span className="flex shrink-0 flex-wrap items-center gap-x-3 text-caption text-muted-foreground">
           {where}
-          <Link to={to} className="underline underline-offset-4 hover:text-foreground">
+          <Link to={to} className="t-interactive underline underline-offset-4 hover:text-foreground">
             See the batch
           </Link>
         </span>
@@ -104,23 +105,22 @@ export function Step({ who, left, children }: { who: keyof typeof STEP_LABEL; le
  */
 export function Fold({ title, count, note, keep, open: initialOpen, children }: { title: string; count?: number; note?: ReactNode; keep?: boolean; open?: boolean; children: ReactNode }) {
   const [open, setOpen] = useState(initialOpen ?? false);
-  const [opened, setOpened] = useState(false);
   const id = useId();
   return (
-    <section className="mt-3 rounded-xl border border-border first:mt-0">
+    <section className="t-acc mt-3 rounded-xl border border-border first:mt-0" data-open={open ? "true" : "false"}>
       <h2>
-        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => (setOpened(true), setOpen((was) => !was))} className="flex w-full items-center gap-2 rounded-xl px-5 py-3 text-left text-body text-muted-foreground transition-colors hover:text-foreground">
-          <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform", open && "rotate-90")} />
+        <button type="button" aria-expanded={open} aria-controls={id} onClick={() => setOpen((was) => !was)} className="t-interactive flex w-full items-center gap-2 rounded-xl px-5 py-3 text-left text-body text-muted-foreground hover:text-foreground">
+          <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 transition-transform duration-(--acc-chevron) ease-(--acc-ease) motion-reduce:transition-none", open && "rotate-90")} />
           <span className="font-medium">{title}</span>
           {count === undefined ? null : <span className="text-caption tabular-nums">{count}</span>}
           {note ? <span className="ml-auto text-right text-caption">{note}</span> : null}
         </button>
       </h2>
-      {open || (keep && opened) ? (
-        <div id={id} hidden={!open} className="border-t border-border p-3">
+      <AccordionPanel id={id} open={open} {...(keep ? { keep: true } : {})}>
+        <div className="border-t border-border p-3">
           {children}
         </div>
-      ) : null}
+      </AccordionPanel>
     </section>
   );
 }

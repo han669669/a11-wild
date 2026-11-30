@@ -3,12 +3,12 @@ import { Link } from "react-router";
 import { FIELD } from "@/components/canon-card";
 import { Loading } from "@/components/loading";
 import { Card, Empty, PageHeader, Waiting } from "@/components/page";
+import { SlidingTabs } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
 import { useQuery } from "@/lib/query";
-import { cn } from "@/lib/utils";
 import { when } from "@/lib/when";
 
 type Filter = "all" | "needs_you" | "in_work";
@@ -88,22 +88,19 @@ export function Brands() {
                 className={`${FIELD} text-foreground`}
               />
             </label>
-            <div role="group" aria-label="Filter brands" className="flex flex-wrap items-center gap-1.5">
-              {filterOptions.map((opt) => (
-                <button
-                  key={opt.id}
-                  type="button"
-                  aria-pressed={filter === opt.id}
-                  onClick={() => setFilter(opt.id)}
-                  className={cn(
-                    "rounded-md border px-3 py-1.5 text-caption font-medium transition-colors",
-                    filter === opt.id ? "border-foreground bg-foreground text-background" : "border-border bg-card text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {opt.label} <span className="ml-0.5 tabular-nums opacity-75">{opt.count}</span>
-                </button>
-              ))}
-            </div>
+            <SlidingTabs
+              ariaLabel="Filter brands"
+              value={filter}
+              onChange={setFilter}
+              options={filterOptions.map((opt) => ({
+                id: opt.id,
+                label: (
+                  <>
+                    {opt.label} <span className="ml-0.5 tabular-nums opacity-75">{opt.count}</span>
+                  </>
+                ),
+              }))}
+            />
           </div>
 
           {items.length === 0 ? (
@@ -129,7 +126,7 @@ export function Brands() {
                 return (
                   <li key={brand.id}>
                     <Link to={`/brands/${brand.id}`} className="block rounded-xl focus-visible:outline-2 focus-visible:outline-offset-2">
-                      <Card className="flex items-center gap-4 transition-colors hover:bg-(--tint)">
+                      <Card className="t-interactive flex items-center gap-4 hover:bg-(--tint)">
                         <div className="flex size-12 shrink-0 items-center justify-center rounded-lg bg-(--tint)">
                           {logoUrl ? <img src={logoUrl} alt="" className="max-h-9 max-w-9 object-contain" /> : <span className="text-caption font-semibold text-muted-foreground">{brand.name.slice(0, 2).toUpperCase()}</span>}
                         </div>
