@@ -7,12 +7,12 @@ import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { dayName, when } from "@/lib/when";
 
 /** What the owner does today, in his order. Every message is sent by hand; the page only records it. */
 export function Outreach() {
-  const { value: today, error, signedOut, reload } = useLoad(api.outreachToday);
+  const { value: today, error, signedOut, reload } = useQuery("outreach:today", api.outreachToday);
   const { refresh: refreshAttention } = useAttention();
 
   if (today === undefined) {

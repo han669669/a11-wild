@@ -1,5 +1,4 @@
 import { AlertCircle, Check, X } from "lucide-react";
-import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { useRef, useSyncExternalStore } from "react";
 import { useLocation } from "react-router";
 import { getToastSnapshot, subscribeToasts, toast, type ToastItem } from "@/lib/toast";
@@ -14,7 +13,6 @@ export function Toaster() {
   const toasts = useSyncExternalStore(subscribeToasts, getToastSnapshot, getToastSnapshot);
   const { pathname } = useLocation();
   const darkSurface = pathname === "/showcase" || pathname.startsWith("/showcase/");
-  const reduced = useReducedMotion();
 
   return (
     <div
@@ -23,33 +21,26 @@ export function Toaster() {
       aria-relevant="additions text"
       className="pointer-events-none fixed inset-x-0 bottom-[max(1rem,env(safe-area-inset-bottom))] z-(--z-tooltip) flex flex-col items-center gap-2 px-4 sm:inset-x-auto sm:right-5 sm:bottom-5 sm:items-end sm:px-0"
     >
-      <AnimatePresence initial={false}>
-        {toasts.map((item) => (
-          <ToastPill key={item.id} item={item} dark={darkSurface} reduced={Boolean(reduced)} />
-        ))}
-      </AnimatePresence>
+      {toasts.map((item) => (
+        <ToastPill key={item.id} item={item} dark={darkSurface} />
+      ))}
     </div>
   );
 }
 
-function ToastPill({ item, dark, reduced }: { item: ToastItem; dark: boolean; reduced: boolean }) {
+function ToastPill({ item, dark }: { item: ToastItem; dark: boolean }) {
   const isError = item.tone === "error";
   const hovered = useRef(false);
   const focused = useRef(false);
 
-  function maybeResume() {
+  const maybeResume = () => {
     if (!hovered.current && !focused.current) toast.resume(item.id);
-  }
+  };
 
   return (
-    <motion.div
-      layout={!reduced}
+    <div
       role={isError ? "alert" : "status"}
       data-toast-tone={item.tone}
-      initial={reduced ? { opacity: 0 } : { opacity: 0, y: 8, scale: 0.98 }}
-      animate={reduced ? { opacity: 1 } : { opacity: 1, y: 0, scale: 1 }}
-      exit={reduced ? { opacity: 0 } : { opacity: 0, y: 4, scale: 0.98 }}
-      transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
       onMouseEnter={() => {
         hovered.current = true;
         toast.pause(item.id);
@@ -69,7 +60,7 @@ function ToastPill({ item, dark, reduced }: { item: ToastItem; dark: boolean; re
         }
       }}
       className={cn(
-        "pointer-events-auto flex max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2 rounded-lg border px-3 py-2 text-caption backdrop-blur-md",
+        "pointer-events-auto flex max-w-[min(22rem,calc(100vw-2rem))] items-center gap-2 rounded-lg border px-3 py-2 text-caption backdrop-blur-md transition-opacity duration-150 motion-reduce:transition-none",
         dark
           ? isError
             ? "border-red-400/25 bg-zinc-900/95 text-zinc-100 shadow-[0_8px_24px_rgba(0,0,0,0.45)]"
@@ -96,6 +87,6 @@ function ToastPill({ item, dark, reduced }: { item: ToastItem; dark: boolean; re
       >
         <X className="size-3" />
       </button>
-    </motion.div>
+    </div>
   );
 }

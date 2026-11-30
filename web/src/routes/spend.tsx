@@ -6,7 +6,7 @@ import { Card, Empty, PageHeader, Section } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { usd, when } from "@/lib/when";
 
@@ -64,7 +64,7 @@ function CapBar({ used, cap, label }: { used: number; cap: number; label: string
 }
 
 export function Spend() {
-  const { value: spend, error, signedOut, reload } = useLoad(api.spend);
+  const { value: spend, error, signedOut, reload } = useQuery("spend", api.spend);
 
   return (
     <>

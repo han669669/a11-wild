@@ -4,7 +4,7 @@ import { Loading, OutLink } from "@/components/loading";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { api } from "@/lib/api";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
 import { Zoom } from "@/components/viewer";
 
@@ -19,7 +19,7 @@ const UPLOAD_STATE = {
 } as const;
 
 export function Packs() {
-  const { value: packs, error, signedOut, reload } = useLoad(api.packs);
+  const { value: packs, error, signedOut, reload } = useQuery("packs", api.packs);
 
   return (
     <>

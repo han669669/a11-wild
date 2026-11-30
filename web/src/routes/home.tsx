@@ -6,7 +6,7 @@ import { Ask, Empty, Fold, PageHeader, Section } from "@/components/page";
 import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 
 const many = (count: number, one: string, more: string) => `${count} ${count === 1 ? one : more}`;
 
@@ -35,7 +35,7 @@ const number = (value: number) => value.toLocaleString("en-GB");
 
 /** How much was made for how much was kept. It is for reading only, so it stands last and shows nothing until it is read. */
 function MadeLine() {
-  const { value } = useLoad(api.made);
+  const { value } = useQuery("made", api.made, { staleMs: 60_000 });
   if (!value) return null;
   const figures: [keyof Made, string][] = [
     ["images", value.images === 1 ? "image generated so far" : "images generated so far"],

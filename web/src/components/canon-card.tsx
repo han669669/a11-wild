@@ -3,7 +3,8 @@ import { useState } from "react";
 import { Card } from "@/components/page";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { api } from "@/lib/api";
+import { useAction } from "@/lib/query";
 import { toast } from "@/lib/toast";
 import { when } from "@/lib/when";
 
@@ -27,10 +28,9 @@ export function CanonCard({ scope, name, canon, versions, isOwner, empty, reload
   const [editing, setEditing] = useState(false);
   const [text, setText] = useState("");
   const [reason, setReason] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
   const [old, setOld] = useState<CanonVersion>();
   const [back, setBack] = useState("");
+  const { run, busy, error, setError } = useAction(async (work: () => Promise<void>) => work());
   const of = name ? ` ${name}` : "";
 
   function edit() {
@@ -38,20 +38,6 @@ export function CanonCard({ scope, name, canon, versions, isOwner, empty, reload
     setReason("");
     setError(undefined);
     setEditing(true);
-  }
-
-  async function run(work: () => Promise<void>) {
-    setBusy(true);
-    setError(undefined);
-    try {
-      await work();
-    } catch (cause) {
-      const msg = describeError(cause);
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setBusy(false);
-    }
   }
 
   const save = (event: React.FormEvent) => {

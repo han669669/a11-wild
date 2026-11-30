@@ -1,29 +1,27 @@
 import type { Board as BoardData, BoardDraft, Pick } from "@a11-wild/shared";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { FIELD } from "@/components/canon-card";
 import { Loading } from "@/components/loading";
 import { DoneGate } from "@/components/done-gate";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { KIND_NAMES } from "@/lib/kinds";
+import { useAction, useQuery } from "@/lib/query";
 import { useMe } from "@/lib/session";
-import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 import { Zoom } from "@/components/viewer";
 
-const FIELD = "w-full rounded-lg border border-border bg-background px-3 py-2 text-body focus-visible:outline-2 focus-visible:outline-offset-2";
 type Entry = BoardData["ideas"][number];
 
 /** The owner's board: each idea's drafts by number, with no rank, beside what is true about the product. */
 export function Board() {
   const { batchId = "" } = useParams();
-  const load = useCallback(() => api.board(batchId), [batchId]);
-  const { value: board, error, reload } = useLoad(load);
+  const { value: board, error, reload } = useQuery(`board:${batchId}`, () => api.board(batchId));
 
   if (board === undefined) {
     return (
@@ -124,28 +122,20 @@ function IdeaSection({ batchId, entry, number, canPick, asked, onSaved }: { batc
   const { idea, copy, drafts, pick, rank, finals } = entry;
   const [chosen, setChosen] = useState<string | null | undefined>();
   const [said, setSaid] = useState("");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string>();
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    if (chosen === undefined) return;
-    setSaving(true);
-    setError(undefined);
-    try {
-      const picked = chosen !== null;
-      await api.pick(batchId, { ideaId: idea.id, imageId: chosen, ownerSaid: said });
+  const { run, busy: saving, error } = useAction(
+    async (imageId: string | null) => {
+      await api.pick(batchId, { ideaId: idea.id, imageId, ownerSaid: said });
       setChosen(undefined);
       setSaid("");
       await onSaved();
-      toast.success(picked ? "Draft picked" : "Idea passed");
-    } catch (cause) {
-      const msg = describeError(cause);
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
+      return imageId !== null;
+    },
+    { invalidate: [`board:${batchId}`, `done:${batchId}`, "attention"], success: (picked) => (picked ? "Draft picked" : "Idea passed") },
+  );
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    if (chosen !== undefined) void run(chosen);
   }
 
   return (

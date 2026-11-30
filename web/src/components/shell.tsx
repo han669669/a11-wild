@@ -1,12 +1,14 @@
 import type { AttentionCounts } from "@a11-wild/shared";
 import { ChevronDown, WifiOff } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { Waiting } from "@/components/page";
-import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { AttentionProvider, type AttentionState } from "@/lib/attention";
+import { prefetchRoute } from "@/lib/prefetch";
+import { clearQueryCache, useQuery } from "@/lib/query";
 import { useMe } from "@/lib/session";
 import { useWide } from "@/lib/use-wide";
 import { cn } from "@/lib/utils";
@@ -59,35 +61,26 @@ export function Shell() {
   const [leaving, setLeaving] = useState(false);
   const [open, setOpen] = useState(false);
   const [offline, setOffline] = useState(() => (typeof navigator !== "undefined" ? !navigator.onLine : false));
-  const [attentionData, setAttentionData] = useState<{ value: AttentionState["value"]; error: string | undefined }>({ value: undefined, error: undefined });
-  const [buildId, setBuildId] = useState<string>();
   const menu = useRef<HTMLDivElement>(null);
-  const attentionSeq = useRef(0);
   const { pathname } = useLocation();
+
+  const { value: attentionValue, error: attentionError, reload: reloadAttention } = useQuery("attention", api.attention, { staleMs: 10_000 });
+  const { value: health } = useQuery("health", api.health, { staleMs: 300_000 });
+  const refreshAttention = useCallback(() => {
+    void reloadAttention();
+  }, [reloadAttention]);
 
   const mine = (item: Item) => (!item.ownerOnly || me.role === "owner") && (!item.memberOnly || me.role !== "owner");
   const listed = (wide ? MORE : [...MAIN, ...MORE]).filter(mine);
   const here = listed.find((item) => isOpen(item, pathname));
-  const counts = attentionData.value?.counts;
+  const counts = attentionValue?.counts;
   // Each section shows its own distinct waiting count (no double-counting across tabs).
   const countOf = (item: Item) => (item.count ? counts?.[item.count] : undefined);
   const behind = listed.reduce((sum, item) => sum + (countOf(item) ?? 0), 0);
 
-  const refreshAttention = useCallback(() => {
-    const id = ++attentionSeq.current;
-    api.attention().then(
-      (value) => id === attentionSeq.current && setAttentionData({ value, error: undefined }),
-      (cause: unknown) => id === attentionSeq.current && setAttentionData((was) => ({ value: was.value, error: describeError(cause) })),
-    );
-  }, []);
-
   useEffect(() => {
     document.title = `${titleForPath(pathname)} · a11 wild`;
   }, [pathname]);
-
-  useEffect(() => {
-    refreshAttention();
-  }, [pathname, refreshAttention]);
 
   useEffect(() => {
     const onVisible = () => {
@@ -108,17 +101,6 @@ export function Shell() {
     };
   }, [refreshAttention]);
 
-  useEffect(() => {
-    let current = true;
-    api.health().then(
-      (health) => current && setBuildId(health.buildId),
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, []);
-
   useEffect(() => setOpen(false), [pathname, wide]);
   useEffect(() => {
     if (!open) return;
@@ -135,6 +117,7 @@ export function Shell() {
 
   async function signOut() {
     setLeaving(true);
+    clearQueryCache();
     try {
       const { redirect } = await api.logout();
       window.location.assign(redirect);
@@ -143,7 +126,10 @@ export function Shell() {
     }
   }
 
-  const attention: AttentionState = { ...attentionData, refresh: refreshAttention };
+  const attention = useMemo<AttentionState>(
+    () => ({ value: attentionValue, error: attentionError, refresh: refreshAttention }),
+    [attentionValue, attentionError, refreshAttention],
+  );
 
   return (
     <div className="flex min-h-dvh flex-col">
@@ -155,13 +141,20 @@ export function Shell() {
       </a>
       <header className="sticky top-0 z-(--z-sticky) border-b border-border bg-background/85 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-5xl items-center gap-3 px-5 md:gap-6">
-          <Link to="/" className="shrink-0 rounded-sm text-title font-semibold tracking-tight transition-opacity hover:opacity-80">
+          <Link to="/" onMouseEnter={() => prefetchRoute("/")} className="shrink-0 rounded-sm text-title font-semibold tracking-tight transition-opacity hover:opacity-80">
             a11 <span className="text-muted-foreground">wild</span>
           </Link>
           <nav aria-label="Sections" className="flex min-w-0 flex-1 items-center gap-1">
             {wide
               ? MAIN.filter(mine).map((item) => (
-                  <NavLink key={item.to} to={item.to} end={item.to === "/"} className={({ isActive }) => cn(LINK, "flex shrink-0 items-center gap-1.5", isActive ? ON : OFF)}>
+                  <NavLink
+                    key={item.to}
+                    to={item.to}
+                    end={item.to === "/"}
+                    onMouseEnter={() => prefetchRoute(item.to)}
+                    onFocus={() => prefetchRoute(item.to)}
+                    className={({ isActive }) => cn(LINK, "flex shrink-0 items-center gap-1.5", isActive ? ON : OFF)}
+                  >
                     {item.label}
                     <Waiting count={countOf(item)} />
                   </NavLink>
@@ -186,7 +179,13 @@ export function Shell() {
                 <ul id="more-sections" className={cn("absolute top-full z-(--z-popover) mt-2 grid gap-0.5 rounded-lg border border-border bg-background p-1 shadow-lg", wide ? "left-0 w-48" : "right-0 w-60")}>
                   {listed.map((item) => (
                     <li key={item.to}>
-                      <NavLink to={item.to} end={item.to === "/"} className={({ isActive }) => cn(LINK, "flex items-center justify-between gap-3", !wide && "py-2.5", isActive ? ON : OFF)}>
+                      <NavLink
+                        to={item.to}
+                        end={item.to === "/"}
+                        onMouseEnter={() => prefetchRoute(item.to)}
+                        onFocus={() => prefetchRoute(item.to)}
+                        className={({ isActive }) => cn(LINK, "flex items-center justify-between gap-3", !wide && "py-2.5", isActive ? ON : OFF)}
+                      >
                         {item.label}
                         <Waiting count={countOf(item)} />
                       </NavLink>
@@ -220,21 +219,21 @@ export function Shell() {
       </header>
       {offline ? (
         <div className="mx-auto w-full max-w-5xl px-5 pt-4">
-          <Banner status="warning">
-            <div className="flex items-center gap-2">
-              <WifiOff aria-hidden className="size-4 shrink-0" />
-              <BannerTitle>You are offline. Changes cannot be saved until your connection returns.</BannerTitle>
-            </div>
-          </Banner>
+          <div role="status" className="flex items-center gap-2 rounded-lg border border-amber-500/30 bg-amber-500/10 px-4 py-2.5 text-caption font-medium text-foreground">
+            <WifiOff aria-hidden className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <span>You are offline. Changes cannot be saved until your connection returns.</span>
+          </div>
         </div>
       ) : null}
       <main id="main-content" tabIndex={-1} className="mx-auto w-full max-w-5xl flex-1 px-5 py-10 outline-none">
         <AttentionProvider value={attention}>
-          <Outlet />
+          <ErrorBoundary resetKey={pathname}>
+            <Outlet />
+          </ErrorBoundary>
         </AttentionProvider>
       </main>
       <footer className="mx-auto w-full max-w-5xl px-5 pb-8 text-micro text-muted-foreground">
-        {buildId ? `Build ${buildId}` : null}
+        {health?.buildId ? `Build ${health.buildId}` : null}
       </footer>
     </div>
   );

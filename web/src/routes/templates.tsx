@@ -7,7 +7,7 @@ import { Card, PageHeader, Section, Step } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { invalidateQuery, useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
 
 const EMPTY: OutreachTemplates["steps"] = [
@@ -18,17 +18,17 @@ const EMPTY: OutreachTemplates["steps"] = [
 
 /** The owner's three messages and his daily number of first messages. Only he changes them. */
 export function Templates() {
-  const { value: page, error, reload } = useLoad(api.outreachTemplates);
+  const { value: page, error } = useQuery("templates", api.outreachTemplates);
   return (
     <>
       <PageHeader title="Messages" lead="Your three messages in your own words, each with two versions of its title to choose from when you send." />
       <OutreachTabs />
-      {page === undefined ? <Loading error={error} /> : <Body key={page.templates?.savedAt ?? "none"} page={page} reload={reload} />}
+      {page === undefined ? <Loading error={error} /> : <Body key={page.templates?.savedAt ?? "none"} page={page} />}
     </>
   );
 }
 
-function Body({ page, reload }: { page: TemplatesPage; reload: () => Promise<void> }) {
+function Body({ page }: { page: TemplatesPage }) {
   const [steps, setSteps] = useState<OutreachTemplates["steps"]>(page.templates?.steps ?? EMPTY);
   const [daily, setDaily] = useState(String(page.daily));
   const [busy, setBusy] = useState<"text" | "daily">();
@@ -47,7 +47,9 @@ function Body({ page, reload }: { page: TemplatesPage; reload: () => Promise<voi
       setError(undefined);
       setSaved(said);
       toast.success(said, { id: `templates-${what}` });
-      if (what === "text") await reload();
+      invalidateQuery("templates");
+      invalidateQuery("outreach:today");
+      invalidateQuery("prospect:");
     } catch (cause) {
       const msg = describeError(cause);
       setError(msg);

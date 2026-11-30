@@ -1,5 +1,5 @@
 import { CHANGE_STATUSES, type ChangeStatus, type OwnerClient, type OwnerClientPack, type PackComment, type UploadTable } from "@a11-wild/shared";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Link as RouterLink } from "react-router";
 import { Loading, OutLink } from "@/components/loading";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
@@ -9,7 +9,7 @@ import { Zoom } from "@/components/viewer";
 import { api, describeError } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { invalidateQuery, useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
 import { CHANGE_KIND, changeStatus } from "./pack";
 
@@ -22,13 +22,12 @@ const isOpen = (comment: PackComment) => comment.change !== undefined && (commen
  * Everything a client wrote is shown as text. A client's file opens only after the studio read it; a CSV is shown as a table of text.
  */
 export function Clients() {
-  const load = useCallback(() => api.portal(), []);
-  const { value: loaded, error, signedOut, reload } = useLoad(load);
+  const { value: loaded, error, signedOut, reload } = useQuery("portal", api.portal);
   const { refresh: refreshAttention } = useAttention();
   const [changed, setChanged] = useState<Record<string, PackComment>>({});
   const [failure, setFailure] = useState<string>();
 
-  if (loaded === undefined) return <Loading error={error && describeError(error)} signedOut={signedOut} onRetry={() => void reload()} />;
+  if (loaded === undefined) return <Loading error={error} signedOut={signedOut} onRetry={() => void reload()} />;
   const clients: OwnerClient[] = loaded.map((client) => ({ ...client, packs: client.packs.map((pack) => ({ ...pack, comments: pack.comments.map((comment) => changed[comment.id] ?? comment) })) }));
   const waiting = clients.flatMap((client) => client.packs.flatMap((pack) => pack.comments.filter(isOpen).map((comment) => ({ client, pack, comment }))));
 
@@ -39,6 +38,7 @@ export function Clients() {
       setChanged((all) => ({ ...all, [comment.id]: comment }));
       const label = "hidden" in to ? (to.hidden ? "Comment hidden" : "Comment shown") : `Status set to ${STATUS_BUTTON[to.status]}`;
       toast.success(label, { id: `comment-${id}` });
+      invalidateQuery("portal");
       refreshAttention();
     } catch (cause) {
       const msg = describeError(cause);
@@ -185,6 +185,7 @@ function Link({ client }: { client: OwnerClient }) {
       setState(action === "off" ? "off" : "on");
       setCopied(false);
       const label = action === "make" ? "Client link created" : action === "replace" ? "Client link replaced" : "Client link turned off";
+      invalidateQuery("portal");
       toast.success(label, { id: `client-link-${client.brand.id}` });
     } catch (cause) {
       const msg = describeError(cause);

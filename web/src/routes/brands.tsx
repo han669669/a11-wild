@@ -7,20 +7,21 @@ import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { cn } from "@/lib/utils";
 import { when } from "@/lib/when";
 
 type Filter = "all" | "needs_you" | "in_work";
 
 export function Brands() {
-  const { value: brands, error, signedOut, reload } = useLoad(api.brands);
+  const { value: brands, error, signedOut, reload } = useQuery("brands", api.brands);
   const isOwner = useMe().role === "owner";
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
-  const moving = (useAttention().value?.batches ?? []).filter((line) => !line.batch.test && line.batch.purpose !== "outreach" && line.who !== "nobody");
+  const attentionBatches = useAttention().value?.batches;
 
   const { items, counts, duplicateNames } = useMemo(() => {
+    const moving = (attentionBatches ?? []).filter((line) => !line.batch.test && line.batch.purpose !== "outreach" && line.who !== "nobody");
     const list = brands ?? [];
     const nameCounts = new Map<string, number>();
     for (const entry of list) {
@@ -59,7 +60,7 @@ export function Brands() {
       },
       duplicateNames: dups,
     };
-  }, [brands, moving, isOwner, query, filter]);
+  }, [brands, attentionBatches, isOwner, query, filter]);
 
   const filterOptions: { id: Filter; label: string; count: number }[] = [
     { id: "all", label: "All", count: counts.all },

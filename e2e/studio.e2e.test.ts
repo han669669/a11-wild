@@ -382,9 +382,21 @@ describe("a11-wild end-to-end browser verification", () => {
       expect(await page.title()).toContain("Studio");
       expect(await page.locator('a[href="#main-content"]').count()).toBe(1);
 
+      let brandFetches = 0;
+      page.on("request", (req) => {
+        if (new URL(req.url()).pathname === "/api/brands" && req.method() === "GET") brandFetches += 1;
+      });
       await page.getByRole("link", { name: /^brands/i }).first().click();
       await page.waitForURL(`${baseUrl}/brands`);
       await page.waitForFunction(() => document.title.includes("Brands"));
+      await page.getByText("Wongi").first().waitFor({ state: "visible" });
+      // Repeat navigation inside the stale window should hit the SWR cache without re-fetching /api/brands.
+      await page.getByRole("link", { name: /^studio/i }).first().click();
+      await page.waitForURL(`${baseUrl}/`);
+      await page.getByRole("link", { name: /^brands/i }).first().click();
+      await page.waitForURL(`${baseUrl}/brands`);
+      await page.getByText("Wongi").first().waitFor({ state: "visible" });
+      expect(brandFetches).toBe(1);
       await page.getByPlaceholder(/search .* brands/i).fill("Wongi");
       await page.getByText("Wongi").first().waitFor({ state: "visible" });
       await page.getByRole("link", { name: /wongi/i }).first().click();
@@ -402,7 +414,7 @@ describe("a11-wild end-to-end browser verification", () => {
       await page.getByRole("status").filter({ hasText: "Brand removed" }).waitFor({ state: "visible" });
       await page.waitForURL(`${baseUrl}/brands`);
       await page.getByText("Wongi").first().waitFor({ state: "visible" });
-      expect(await page.getByText("Empty Duplicate").count()).toBe(0);
+      await page.getByText("Empty Duplicate").waitFor({ state: "detached" });
 
       // Merged nav: /clients links to full /packs history & results; /calibration redirects to /taste#calibration.
       await page.goto(`${baseUrl}/clients`, { waitUntil: "networkidle" });

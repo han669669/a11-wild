@@ -1,43 +1,54 @@
 import type { Me } from "@a11-wild/shared";
-import { useEffect, useState } from "react";
-import { Route, Routes } from "react-router";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { Navigate, Route, Routes } from "react-router";
+import { ErrorBoundary } from "@/components/error-boundary";
 import { Shell } from "@/components/shell";
 import { Toaster } from "@/components/toast";
 import { ApiError, api } from "@/lib/api";
+import { routeModules } from "@/lib/prefetch";
 import { SessionProvider } from "@/lib/session";
-import { Board } from "@/routes/board";
-import { Brand } from "@/routes/brand";
-import { Brands } from "@/routes/brands";
-import { Calibration } from "@/routes/calibration";
-import { Concepts } from "@/routes/concepts";
-import { Connections } from "@/routes/connections";
-import { Home } from "@/routes/home";
-import { Outreach } from "@/routes/outreach";
-import { Client } from "@/routes/client";
-import { Clients } from "@/routes/clients";
-import { Pack } from "@/routes/pack";
-import { Packs } from "@/routes/packs";
-import { Prospect } from "@/routes/prospect";
-import { Prospects } from "@/routes/prospects";
-import { Showcase } from "@/routes/showcase";
-import { SignedOut } from "@/routes/signed-out";
-import { Spend } from "@/routes/spend";
-import { Taste } from "@/routes/taste";
-import { Templates } from "@/routes/templates";
+
+const Board = lazy(() => routeModules.board().then((m) => ({ default: m.Board })));
+const Brand = lazy(() => routeModules.brand().then((m) => ({ default: m.Brand })));
+const Brands = lazy(() => routeModules.brands().then((m) => ({ default: m.Brands })));
+const Client = lazy(() => routeModules.client().then((m) => ({ default: m.Client })));
+const Clients = lazy(() => routeModules.clients().then((m) => ({ default: m.Clients })));
+const Concepts = lazy(() => routeModules.concepts().then((m) => ({ default: m.Concepts })));
+const Connections = lazy(() => routeModules.connections().then((m) => ({ default: m.Connections })));
+const Home = lazy(() => routeModules.home().then((m) => ({ default: m.Home })));
+const Outreach = lazy(() => routeModules.outreach().then((m) => ({ default: m.Outreach })));
+const Pack = lazy(() => routeModules.pack().then((m) => ({ default: m.Pack })));
+const Packs = lazy(() => routeModules.packs().then((m) => ({ default: m.Packs })));
+const Prospect = lazy(() => routeModules.prospect().then((m) => ({ default: m.Prospect })));
+const Prospects = lazy(() => routeModules.prospects().then((m) => ({ default: m.Prospects })));
+const Showcase = lazy(() => routeModules.showcase().then((m) => ({ default: m.Showcase })));
+const SignedOut = lazy(() => routeModules.signedOut().then((m) => ({ default: m.SignedOut })));
+const Spend = lazy(() => routeModules.spend().then((m) => ({ default: m.Spend })));
+const Taste = lazy(() => routeModules.taste().then((m) => ({ default: m.Taste })));
+const Templates = lazy(() => routeModules.templates().then((m) => ({ default: m.Templates })));
 
 type Session = { state: "loading" } | { state: "signed-out"; failed: boolean } | { state: "signed-in"; me: Me };
+
+const Blank = <div className="min-h-dvh" aria-busy="true" />;
+const RoutePending = (
+  <p className="text-body text-muted-foreground" aria-busy="true">
+    Loading
+  </p>
+);
 
 /** A client's pack opens with no sign-in: its link is the key. Everything else is the dashboard. */
 export function App() {
   return (
-    <>
-      <Routes>
-        <Route path="c/:token" element={<Pack />} />
-        <Route path="client/:token" element={<Client />} />
-        <Route path="*" element={<Dashboard />} />
-      </Routes>
+    <ErrorBoundary>
+      <Suspense fallback={Blank}>
+        <Routes>
+          <Route path="c/:token" element={<Pack />} />
+          <Route path="client/:token" element={<Client />} />
+          <Route path="*" element={<Dashboard />} />
+        </Routes>
+      </Suspense>
       <Toaster />
-    </>
+    </ErrorBoundary>
   );
 }
 
@@ -56,30 +67,39 @@ function Dashboard() {
     };
   }, []);
 
-  if (session.state === "loading") return <div className="min-h-dvh" aria-busy="true" />;
+  if (session.state === "loading") return Blank;
   if (session.state === "signed-out") return <SignedOut unreachable={session.failed} />;
 
   return (
     <SessionProvider value={session.me}>
       <Routes>
-        <Route path="showcase" element={<Showcase />} />
+        <Route
+          path="showcase"
+          element={
+            <ErrorBoundary>
+              <Suspense fallback={Blank}>
+                <Showcase />
+              </Suspense>
+            </ErrorBoundary>
+          }
+        />
         <Route element={<Shell />}>
-          <Route index element={<Home />} />
-          <Route path="brands" element={<Brands />} />
-          <Route path="brands/:brandId" element={<Brand />} />
-          <Route path="batches/:batchId" element={<Board />} />
-          <Route path="batches/:batchId/concepts" element={<Concepts />} />
-          <Route path="outreach" element={<Outreach />} />
-          <Route path="outreach/prospects" element={<Prospects />} />
-          <Route path="outreach/prospects/:id" element={<Prospect />} />
-          <Route path="outreach/messages" element={<Templates />} />
-          <Route path="taste" element={<Taste />} />
-          <Route path="packs" element={<Packs />} />
-          <Route path="clients" element={<Clients />} />
-          <Route path="calibration" element={<Calibration />} />
-          <Route path="spend" element={<Spend />} />
-          <Route path="connections" element={<Connections />} />
-          <Route path="*" element={<Home />} />
+          <Route index element={<Suspense fallback={RoutePending}><Home /></Suspense>} />
+          <Route path="brands" element={<Suspense fallback={RoutePending}><Brands /></Suspense>} />
+          <Route path="brands/:brandId" element={<Suspense fallback={RoutePending}><Brand /></Suspense>} />
+          <Route path="batches/:batchId" element={<Suspense fallback={RoutePending}><Board /></Suspense>} />
+          <Route path="batches/:batchId/concepts" element={<Suspense fallback={RoutePending}><Concepts /></Suspense>} />
+          <Route path="outreach" element={<Suspense fallback={RoutePending}><Outreach /></Suspense>} />
+          <Route path="outreach/prospects" element={<Suspense fallback={RoutePending}><Prospects /></Suspense>} />
+          <Route path="outreach/prospects/:id" element={<Suspense fallback={RoutePending}><Prospect /></Suspense>} />
+          <Route path="outreach/messages" element={<Suspense fallback={RoutePending}><Templates /></Suspense>} />
+          <Route path="taste" element={<Suspense fallback={RoutePending}><Taste /></Suspense>} />
+          <Route path="packs" element={<Suspense fallback={RoutePending}><Packs /></Suspense>} />
+          <Route path="clients" element={<Suspense fallback={RoutePending}><Clients /></Suspense>} />
+          <Route path="calibration" element={<Navigate to="/taste#calibration" replace />} />
+          <Route path="spend" element={<Suspense fallback={RoutePending}><Spend /></Suspense>} />
+          <Route path="connections" element={<Suspense fallback={RoutePending}><Connections /></Suspense>} />
+          <Route path="*" element={<Suspense fallback={RoutePending}><Home /></Suspense>} />
         </Route>
       </Routes>
     </SessionProvider>

@@ -1,6 +1,6 @@
 import { CHANGE_KINDS, COMMENT_MAX_CHARS, type ChangeKind, type ChangeRequest, type PackFormat, type PackView, type ShownComment, UPLOAD_MAX_BYTES, UPLOAD_TYPES, type UploadType } from "@a11-wild/shared";
 import { Check, Copy } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useEffect, useId, useState } from "react";
+import { type FormEvent, type ReactNode, useEffect, useId, useState } from "react";
 import { useParams } from "react-router";
 import { FIELD } from "@/components/canon-card";
 import { Loading, OutLink } from "@/components/loading";
@@ -10,7 +10,7 @@ import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
 
 const STAGES = { tof: "Top of funnel", mof: "Middle of funnel", bof: "Bottom of funnel" } as const;
@@ -57,8 +57,7 @@ export function TopLine({ brand, children }: { brand: string; children: ReactNod
 /** A client's pack: the ads, the text for Meta, why each ad, the launch plan, and a place to write and to send results. No sign-in. */
 export function Pack() {
   const { token = "" } = useParams();
-  const load = useCallback(() => api.pack(token), [token]);
-  const { value: pack, error, reload } = useLoad(load);
+  const { value: pack, error, reload } = useQuery(`pack:${token}`, () => api.pack(token));
 
   useEffect(() => {
     document.title = pack ? `${pack.brand} · ${pack.product}` : "Ad pack";

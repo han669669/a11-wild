@@ -1,5 +1,5 @@
 import { OUTREACH_STAGES, OUTREACH_TIERS, type OutreachCount, type OutreachNumbers, type OutreachStage, type OutreachTier, type ProspectRow } from "@a11-wild/shared";
-import { type FormEvent, useCallback, useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { FIELD } from "@/components/canon-card";
 import { Loading } from "@/components/loading";
@@ -8,7 +8,7 @@ import { Card, Empty, Fold, PageHeader, Section } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { api, describeError, type ProspectFilter } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { dayName } from "@/lib/when";
 
 type ViewFilter = ProspectFilter & { tired?: boolean };
@@ -39,8 +39,8 @@ export function Prospects() {
     }, 200);
     return () => window.clearTimeout(timer);
   }, [searchInput]);
-  const load = useCallback(() => api.prospects(filter), [filter]);
-  const { value: page, error, signedOut, refreshing, reload } = useLoad(load);
+  const filterKey = `prospects:${JSON.stringify(filter)}`;
+  const { value: page, error, signedOut, refreshing, reload } = useQuery(filterKey, () => api.prospects(filter), { keepPreviousData: true });
   const [shown, setShown] = useState(PAGE);
   const set = (change: ViewFilter) => (setShown(PAGE), setFilter((before) => ({ ...before, ...change })));
   const hasFilter = Boolean(searchInput.trim() || filter.tier || filter.sector || filter.stage || filter.tired);

@@ -1,20 +1,19 @@
 import type { ConceptBoard, ConceptReview, ConceptScore, FunnelStage, IdeaTest } from "@a11-wild/shared";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Link, useParams } from "react-router";
+import { FIELD } from "@/components/canon-card";
 import { Loading } from "@/components/loading";
 import { Card, Empty, PageHeader, Section, Step } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { KIND_NAMES } from "@/lib/kinds";
+import { useAction, useQuery } from "@/lib/query";
 import { useMe } from "@/lib/session";
-import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 import { Zoom } from "@/components/viewer";
 
-const FIELD = "w-full rounded-lg border border-border bg-background px-3 py-2 text-body focus-visible:outline-2 focus-visible:outline-offset-2";
 const PICKED = 3;
 type Entry = ConceptBoard["concepts"][number];
 
@@ -35,12 +34,17 @@ const LEAD = "Every concept of this batch, with its rough and the critic's advic
 /** The concept board: the owner sees every concept and the critic's review of it, and picks three himself. */
 export function Concepts() {
   const { batchId = "" } = useParams();
-  const load = useCallback(() => api.concepts(batchId), [batchId]);
-  const { value: board, error, reload } = useLoad(load);
+  const { value: board, error, reload } = useQuery(`concepts:${batchId}`, () => api.concepts(batchId));
   const owner = useMe().role === "owner";
   const [chosen, setChosen] = useState<Record<string, string>>({});
-  const [saving, setSaving] = useState(false);
-  const [failure, setFailure] = useState<string>();
+  const { run: savePicks, busy: saving, error: failure } = useAction(
+    async (picks: { ideaId: string; ownerSaid: string }[]) => {
+      await api.pickConcepts(batchId, { picks });
+      setChosen({});
+      await reload();
+    },
+    { invalidate: [`concepts:${batchId}`, "attention"], success: "Concept picks saved" },
+  );
 
   if (board === undefined) {
     return (
@@ -61,23 +65,10 @@ export function Concepts() {
     setChosen(({ [ideaId]: had, ...rest }) => (had === undefined ? { ...rest, [ideaId]: "" } : rest));
   }
 
-  async function save(event: React.FormEvent) {
+  function save(event: React.FormEvent) {
     event.preventDefault();
     if (!ready) return;
-    setSaving(true);
-    setFailure(undefined);
-    try {
-      await api.pickConcepts(batch.id, { picks: ids.map((ideaId) => ({ ideaId, ownerSaid: (chosen[ideaId] ?? "").trim() })) });
-      setChosen({});
-      await reload();
-      toast.success("Concept picks saved");
-    } catch (cause) {
-      const msg = describeError(cause);
-      setFailure(msg);
-      toast.error(msg);
-    } finally {
-      setSaving(false);
-    }
+    void savePicks(ids.map((ideaId) => ({ ideaId, ownerSaid: (chosen[ideaId] ?? "").trim() })));
   }
 
   return (

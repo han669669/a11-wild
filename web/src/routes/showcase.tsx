@@ -13,7 +13,7 @@ import { Viewer } from "@/components/viewer";
 import { api, describeError } from "@/lib/api";
 import { useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 
 const BY_EXT: Record<string, ShowcaseUploadType> = {
   jpg: "image/jpeg",
@@ -31,7 +31,7 @@ const number = (value: number) => value.toLocaleString("en-GB");
 /** Full-bleed private dark gallery for the owner: hero showreel, 35 curated best ads, tucked-away manage mode, and real photography reference far below. */
 export function Showcase() {
   const me = useMe();
-  const { value: page, error, reload, setValue } = useLoad(api.showcase);
+  const { value: page, error, reload, setValue } = useQuery("showcase", api.showcase, { staleMs: 30_000 });
   const [brand, setBrand] = useState<string>("all");
   const [viewer, setViewer] = useState<{ kind: "ads"; at: number } | { kind: "appendix" } | null>(null);
   const [managing, setManaging] = useState(false);

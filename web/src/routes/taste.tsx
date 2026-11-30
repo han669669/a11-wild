@@ -6,11 +6,10 @@ import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page"
 import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { api, describeError } from "@/lib/api";
+import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
+import { useAction, useQuery } from "@/lib/query";
 import { useMe } from "@/lib/session";
-import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
 import { when } from "@/lib/when";
 
 const PLACES = ["first", "second", "third"];
@@ -28,8 +27,8 @@ const SURE: Record<LearningRecord["confidence"], string> = { low: "Not sure yet"
 
 export function Taste() {
   const isOwner = useMe().role === "owner";
-  const { value: taste, error, signedOut, reload } = useLoad(api.taste);
-  const { value: calibration } = useLoad(api.calibration);
+  const { value: taste, error, signedOut, reload } = useQuery("taste", api.taste);
+  const { value: calibration } = useQuery("calibration", api.calibration);
   const { refresh: refreshAttention } = useAttention();
 
   if (taste === undefined) {
@@ -241,24 +240,21 @@ function Header() {
 function Proposal({ proposal, isOwner, reload }: { proposal: ProposalView; isOwner: boolean; reload: () => Promise<void> }) {
   const [said, setSaid] = useState("");
   const [busy, setBusy] = useState<"yes" | "no">();
-  const [error, setError] = useState<string>();
   const stale = proposal.current.version !== proposal.baseVersion;
-
-  async function decide(approve: boolean) {
-    setBusy(approve ? "yes" : "no");
-    setError(undefined);
-    try {
-      await api.decideProposal(proposal.id, approve, said);
-      await reload();
-      toast.success(approve ? "Proposal approved" : "Proposal declined");
-    } catch (cause) {
-      const msg = describeError(cause);
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setBusy(undefined);
-    }
-  }
+  const { run, error } = useAction(
+    async (approve: boolean) => {
+      setBusy(approve ? "yes" : "no");
+      try {
+        await api.decideProposal(proposal.id, approve, said);
+        await reload();
+        return approve;
+      } finally {
+        setBusy(undefined);
+      }
+    },
+    { invalidate: ["taste", "attention"], success: (approve) => (approve ? "Proposal approved" : "Proposal declined") },
+  );
+  const decide = (approve: boolean) => void run(approve);
 
   return (
     <Card className="grid gap-3">

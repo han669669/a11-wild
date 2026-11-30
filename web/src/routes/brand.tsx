@@ -1,5 +1,5 @@
 import type { BatchLine, BrandPage, Fact, Measure } from "@a11-wild/shared";
-import { useCallback, useState } from "react";
+import { useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Batches } from "@/components/batches";
 import { CanonCard, FIELD } from "@/components/canon-card";
@@ -12,14 +12,14 @@ import { api, describeError } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
 import { useMe } from "@/lib/session";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { invalidateQuery, removeQuery, useAction, useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
 
 export function Brand() {
   const { brandId = "" } = useParams();
   const navigate = useNavigate();
   const isOwner = useMe().role === "owner";
-  const { value: page, error, reload } = useLoad(useCallback(() => api.brand(brandId), [brandId]));
+  const { value: page, error, reload } = useQuery(`brand:${brandId}`, () => api.brand(brandId));
   const attention = useAttention().value;
   const [removing, setRemoving] = useState(false);
 
@@ -33,6 +33,9 @@ export function Brand() {
     setRemoving(true);
     try {
       await api.deleteBrand(brand.id);
+      removeQuery(`brand:${brand.id}`);
+      invalidateQuery("brands");
+      invalidateQuery("attention");
       toast.success("Brand removed", { id: `brand-delete-${brand.id}` });
       void navigate("/brands", { replace: true });
     } catch (cause) {
@@ -357,25 +360,18 @@ function MeasureRow({ measure }: { measure: Measure }) {
 /** The owner types a choice for this brand himself, so what is saved is his own words. */
 function NoteForm({ brandId, reload }: { brandId: string; reload: () => Promise<void> }) {
   const [note, setNote] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string>();
-
-  async function save(event: React.FormEvent) {
-    event.preventDefault();
-    setBusy(true);
-    setError(undefined);
-    try {
+  const { run, busy, error } = useAction(
+    async () => {
       await api.brandNote(brandId, note);
       await reload();
       setNote("");
-      toast.success("Brand choice saved");
-    } catch (cause) {
-      const msg = describeError(cause);
-      setError(msg);
-      toast.error(msg);
-    } finally {
-      setBusy(false);
-    }
+    },
+    { invalidate: [`brand:${brandId}`], success: "Brand choice saved" },
+  );
+
+  function save(event: React.FormEvent) {
+    event.preventDefault();
+    void run();
   }
 
   return (

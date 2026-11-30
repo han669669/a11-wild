@@ -1,16 +1,15 @@
-import { useCallback, useEffect } from "react";
+import { useEffect } from "react";
 import { useParams } from "react-router";
 import { Loading } from "@/components/loading";
 import { Empty } from "@/components/page";
 import { api } from "@/lib/api";
-import { useLoad } from "@/lib/use-load";
+import { useQuery } from "@/lib/query";
 import { LinkPage, PackBody, PackLead, TopLine } from "./pack";
 
 /** A client's page: every pack of the brand behind one private link, newest first. No sign-in. */
 export function Client() {
   const { token = "" } = useParams();
-  const load = useCallback(() => api.client(token), [token]);
-  const { value: client, error, reload } = useLoad(load);
+  const { value: client, error, reload } = useQuery(`client:${token}`, () => api.client(token));
 
   useEffect(() => {
     document.title = client ? `${client.brand} · Your ads` : "Your ads";

@@ -1,5 +1,5 @@
 import { OWN_PICTURE_MAX_BYTES, OWN_PICTURE_TYPES, type OutreachEvent, type OwnPictureType, type ProspectPage } from "@a11-wild/shared";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router";
 import { Candidates } from "@/components/candidates";
 import { FIELD } from "@/components/canon-card";
@@ -10,7 +10,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, describeError, type ProspectWrite } from "@/lib/api";
 import { toast } from "@/lib/toast";
-import { useLoad } from "@/lib/use-load";
+import { invalidateQuery, removeQuery, useQuery } from "@/lib/query";
 import { dayName, when } from "@/lib/when";
 
 const OWNER_STAGES = ["in_talks", "client", "lost", "parked"] as const;
@@ -20,8 +20,7 @@ const TEST_OPT_OUT_CONFIRMATION = "This is a test brand: the opt-out stays on it
 /** One brand: the one step that is next first, then its ad and its message. How to reach it and what happened are folded below. */
 export function Prospect() {
   const { id = "" } = useParams();
-  const load = useCallback(() => api.prospect(id), [id]);
-  const { value: page, error, setValue } = useLoad(load);
+  const { value: page, error, setValue } = useQuery(`prospect:${id}`, () => api.prospect(id));
 
   return (
     <>
@@ -590,6 +589,9 @@ function Remove({ id }: { id: string }) {
     setBusy(true);
     try {
       await api.removeTestProspect(id);
+      removeQuery(`prospect:${id}`);
+      invalidateQuery("prospects:");
+      invalidateQuery("outreach:today");
       toast.success("Test prospect removed");
       void navigate("/outreach/prospects");
     } catch (cause) {

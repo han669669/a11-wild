@@ -1,11 +1,12 @@
 import type { ClientRecord } from "@a11-wild/shared";
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
 import { Badge } from "@/components/ui/badge";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { api, describeError } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
+import { useQuery } from "@/lib/query";
 import { toast } from "@/lib/toast";
 import { when } from "@/lib/when";
 import { useMe } from "@/lib/session";
@@ -16,8 +17,9 @@ type Action = "approve" | "revoke";
 export function Connections() {
   const isOwner = useMe().role === "owner";
   const { refresh: refreshAttention } = useAttention();
-  const [clients, setClients] = useState<ClientRecord[]>();
-  const [error, setError] = useState<string>();
+  const { value: clients, error: loadError, reload, setValue: setClients } = useQuery("connections", api.clients);
+  const [actionError, setActionError] = useState<string>();
+  const error = actionError ?? loadError;
   const [busy, setBusy] = useState<string>();
   const [confirming, setConfirming] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -34,31 +36,19 @@ export function Connections() {
     }
   }
 
-  const load = useCallback(async () => {
-    try {
-      setClients(await api.clients());
-    } catch (cause) {
-      setError(describeError(cause));
-    }
-  }, []);
-
-  useEffect(() => {
-    void load();
-  }, [load]);
-
   async function act(action: Action, clientId: string) {
     setBusy(clientId);
-    setError(undefined);
+    setActionError(undefined);
     try {
       const updated = await (action === "approve" ? api.approveClient(clientId) : api.revokeClient(clientId));
-      setClients((list) => list?.map((client) => (client.clientId === clientId ? updated : client)));
+      setClients((list) => list?.map((client) => (client.clientId === clientId ? updated : client)) ?? [updated]);
       toast.success(action === "approve" ? "Connection approved" : "Connection revoked", { id: `client-${clientId}` });
       refreshAttention();
     } catch (cause) {
       const msg = describeError(cause);
-      setError(msg);
+      setActionError(msg);
       toast.error(msg, { id: `client-${clientId}` });
-      await load();
+      await reload();
     } finally {
       setBusy(undefined);
       setConfirming(undefined);
