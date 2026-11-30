@@ -1,7 +1,7 @@
 import type { OutreachAd, OutreachAdView, OutreachSend, OutreachStep, OutreachTemplates, ProspectFile, ProspectRow, TodayLine, TodayPage } from "@a11-wild/shared";
 import { isSendingDay, nextSendingDay, singaporeDay } from "./days.js";
 import { messagesFor } from "./messages.js";
-import { chosen, linkedFirstSends, nextStep, sameContact, type OutreachSequence } from "./sequence.js";
+import { chosen, linkedFirstSends, linkedReplyMaxAt, nextStep, sameContact, type OutreachSequence } from "./sequence.js";
 import { adWaits, approvedAd, candidatesWait, channelOf, newestAd, owedAnswer, routeCheckUnresolved, sendTarget, sendTargetUnavailable, stageOf, verdictOf } from "./stage.js";
 import type { OutreachStore } from "./store.js";
 import type { Pictures } from "../pictures/store.js";
@@ -12,6 +12,9 @@ const utcDay = (day: string): number => {
   return Date.UTC(year!, month! - 1, date!);
 };
 
+const staleDaysOf = (newestAd: string | undefined, todayMs: number): number | undefined =>
+  newestAd ? Math.max(0, Math.floor((todayMs - utcDay(newestAd)) / 86_400_000)) : undefined;
+
 export function rowOf(
   file: ProspectFile,
   optOuts: ReadonlySet<string>,
@@ -19,6 +22,7 @@ export function rowOf(
   now = new Date(),
   linked: ReadonlyMap<string, OutreachSend> = new Map(),
   files?: readonly ProspectFile[],
+  linkedReplies?: ReadonlyMap<string, string>,
 ): ProspectRow {
   const { profile } = file;
   const linkedSend = linked.get(profile.id);
@@ -26,8 +30,8 @@ export function rowOf(
   const channel = channelOf(file);
   const target = sendTarget(file);
   const openTarget = target && !sendTargetUnavailable(file, target, optOuts) ? target : undefined;
-  const staleDays = profile.newestAd ? Math.max(0, Math.floor((utcDay(singaporeDay(now)) - utcDay(profile.newestAd)) / 86_400_000)) : undefined;
-  const next = stage === "contacted" && !linkedSend ? nextStep(file, files) : undefined;
+  const staleDays = staleDaysOf(profile.newestAd, utcDay(singaporeDay(now)));
+  const next = stage === "contacted" && !linkedSend ? nextStep(file, files, linkedReplies) : undefined;
   const earlier = shared.get(profile.id);
   return {
     id: profile.id,
@@ -90,6 +94,7 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
   const [files, optOuts, daily, firstsSent, templates] = await Promise.all([store.all(), store.optOuts(), sequence.daily(), store.placesTaken(day), sequence.templates()]);
   const shared = sameContact(files);
   const linked = linkedFirstSends(files);
+  const linkedReplies = linkedReplyMaxAt(files);
   const lists: TodayLists = { day, daily, firstsSent, templates, optOuts, shared, owed: [], followUps: [], firsts: [], adsWaiting: [], picks: [] };
   const firstCandidates: ProspectFile[] = [];
 
@@ -103,7 +108,7 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
     const shown = candidatesWait(file);
     if (shown && stage !== "lost" && stage !== "parked") lists.picks.push({ file, drafts: shown.drafts });
     if (stage === "contacted" && !linkedSend) {
-      const next = nextStep(file, files);
+      const next = nextStep(file, undefined, linkedReplies);
       if (next && next.due <= day) lists.followUps.push({ file, step: next.step });
     }
     if (stage === "ready") {
@@ -113,13 +118,17 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
     }
   }
   lists.owed.sort((a, b) => a.reply.at.localeCompare(b.reply.at));
-  firstCandidates.sort((a, b) => {
-    const aStale = rowOf(a, optOuts, shared, now).staleDays ?? 0;
-    const bStale = rowOf(b, optOuts, shared, now).staleDays ?? 0;
-    return Number(a.profile.test) - Number(b.profile.test) || Number(bStale >= 30) - Number(aStale >= 30) || a.profile.n - b.profile.n;
-  });
+  const todayMs = utcDay(day);
+  const sortedFirsts = firstCandidates
+    .map((file) => ({
+      file,
+      isTest: Number(file.profile.test),
+      stale: Number((staleDaysOf(file.profile.newestAd, todayMs) ?? 0) >= 30),
+      n: file.profile.n,
+    }))
+    .sort((a, b) => a.isTest - b.isTest || b.stale - a.stale || a.n - b.n);
   let places = Math.max(0, daily - firstsSent);
-  for (const file of firstCandidates) {
+  for (const { file } of sortedFirsts) {
     if (file.profile.test) lists.firsts.push(file);
     else if (places > 0) {
       places -= 1;

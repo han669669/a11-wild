@@ -90,12 +90,19 @@ def inside_outline(light, lum, outline, border):
     step = np.hypot(cv2.Sobel(lum, cv2.CV_32F, 1, 0, ksize=3), cv2.Sobel(lum, cv2.CV_32F, 0, 1, ksize=3)) / 4
     calm = (light & (step < outline)).astype(np.uint8)
     r = max(2, round(min(H, W) * 0.004))
-    _, parts = cv2.connectedComponents(cv2.erode(calm, np.ones((2 * r + 1, 2 * r + 1), np.uint8)), connectivity=4)
-    at_border = np.unique([parts[y, x] for x, y in border])  # only the edges the backdrop may touch (--edges)
-    reached = np.isin(parts, at_border[at_border > 0]).astype(np.uint8)
+    n_parts, parts = cv2.connectedComponents(cv2.erode(calm, np.ones((2 * r + 1, 2 * r + 1), np.uint8)), connectivity=4)
+    if border:
+        b = np.asarray(border, dtype=np.intp)
+        at_border = np.unique(parts[b[:, 1], b[:, 0]])
+    else:
+        at_border = np.empty(0, dtype=parts.dtype)
+    lut = np.zeros(n_parts, dtype=np.uint8)
+    lut[at_border[at_border > 0]] = 1
+    reached = lut[parts]
     near = np.ones((3, 3), np.uint8)
     for _ in range(2 * r):  # back to the full width of the calm backdrop, round each corner
-        reached = cv2.dilate(reached, near) & calm
+        cv2.dilate(reached, near, dst=reached)
+        cv2.bitwise_and(reached, calm, dst=reached)
     # One pixel more: the pale half of the pack's own edge is backdrop, as it was before.
     return cv2.dilate(reached, near).astype(bool) & light
 
@@ -106,6 +113,7 @@ def cutout(a):
     brightness above --light-min) that is joined to the picture's border is backdrop; everything else is the product.
     A light region behind an outline (--outline) stays with the product: a white label at the pack's edge on a white backdrop.
     The mask is opened (--open px) and eroded by 1 px (no specks, thin lines or fringe), reduced to its largest piece, and softened a little."""
+    import cv2
     from PIL import ImageFilter
     if a.open < 1 or a.open % 2 == 0:
         sys.exit("--open must be a positive odd integer")
@@ -131,46 +139,52 @@ def cutout(a):
             c = np.pad(np.cumsum(np.cumsum(np.pad(v, p, mode="edge"), 0), 1), ((1, 0), (1, 0)))
             return (c[k:, k:] - c[:-k, k:] - c[k:, :-k] + c[:-k, :-k]) / (k * k)
         smooth = np.sqrt(np.maximum(box(lum ** 2) - box(lum) ** 2, 0)) < a.smooth
-    border = (
-        ([(x, 0) for x in range(W)] if "top" in edges else [])
-        + ([(x, H - 1) for x in range(W)] if "bottom" in edges else [])
-        + ([(0, y) for y in range(H)] if "left" in edges else [])
-        + ([(W - 1, y) for y in range(H)] if "right" in edges else [])
-    )
+
+    def border_labels(parts):
+        slices = []
+        if "top" in edges:
+            slices.append(parts[0, :])
+        if "bottom" in edges:
+            slices.append(parts[H - 1, :])
+        if "left" in edges:
+            slices.append(parts[:, 0])
+        if "right" in edges:
+            slices.append(parts[:, W - 1])
+        return np.unique(np.concatenate(slices)) if slices else np.empty(0, dtype=parts.dtype)
 
     def backdrop(cls):
-        b = Image.fromarray((cls * 255).astype("uint8"), "L")
-        out = np.zeros((H, W), bool)
-        for s in border:
-            if b.getpixel(s) == 255 and not out[s[1], s[0]]:
-                t = b.copy()
-                ImageDraw.floodfill(t, s, 128)
-                out |= np.asarray(t) == 128
-        return out
+        n_parts, parts = cv2.connectedComponents(cls.astype(np.uint8), connectivity=4)
+        if n_parts <= 1:
+            return np.zeros((H, W), bool)
+        at_border = border_labels(parts)
+        lut = np.zeros(n_parts, dtype=bool)
+        lut[at_border[at_border > 0]] = True
+        return lut[parts]
 
     light = (sat < a.light_sat) & (mx > a.light_min)
-    bg = backdrop((mx < a.dark_max) & (smooth if smooth is not None else True)) | (backdrop(light) if a.outline <= 0 else inside_outline(light, lum, a.outline, border))
+    if a.outline <= 0:
+        light_bg = backdrop(light)
+    else:
+        border = (
+            ([(x, 0) for x in range(W)] if "top" in edges else [])
+            + ([(x, H - 1) for x in range(W)] if "bottom" in edges else [])
+            + ([(0, y) for y in range(H)] if "left" in edges else [])
+            + ([(W - 1, y) for y in range(H)] if "right" in edges else [])
+        )
+        light_bg = inside_outline(light, lum, a.outline, border)
+    bg = backdrop((mx < a.dark_max) & (smooth if smooth is not None else True)) | light_bg
     if not bg.any():
         sys.exit("no backdrop found on the chosen --edges. Check --dark-max, --light-sat and --edges (an edge the product fills is not backdrop).")
-    m = Image.fromarray(((~bg) * 255).astype("uint8"), "L").filter(ImageFilter.MinFilter(a.open)).filter(ImageFilter.MaxFilter(a.open))
-    for _ in range(a.erode):
-        m = m.filter(ImageFilter.MinFilter(3))
-    fg = np.asarray(m) > 0
-    lab = Image.fromarray((fg * 255).astype("uint8"), "L")
-    seen = np.zeros((H, W), bool)
-    best = None
-    ys, xs = np.where(fg)
-    for y, x in zip(ys[::5], xs[::5]):
-        if seen[y, x]:
-            continue
-        t = lab.copy()
-        ImageDraw.floodfill(t, (int(x), int(y)), 128)
-        c = np.asarray(t) == 128
-        seen |= c
-        if best is None or c.sum() > best.sum():
-            best = c
-    if best is None:
+    fg_u8 = (~bg).astype(np.uint8) * 255
+    if a.open > 1:
+        fg_u8 = cv2.morphologyEx(fg_u8, cv2.MORPH_OPEN, np.ones((a.open, a.open), np.uint8))
+    if a.erode > 0:
+        fg_u8 = cv2.erode(fg_u8, np.ones((3, 3), np.uint8), iterations=a.erode)
+    n_labels, labels, stats, _ = cv2.connectedComponentsWithStats(fg_u8, connectivity=4)
+    if n_labels <= 1:
         sys.exit("no product found: every pixel counts as backdrop. Lower --dark-max or --light-sat.")
+    largest = 1 + int(np.argmax(stats[1:, cv2.CC_STAT_AREA]))
+    best = labels == largest
     soft = Image.fromarray((best * 255).astype("uint8"), "L").filter(ImageFilter.GaussianBlur(0.9))
     soft.point(lambda v: 0 if v < 110 else min(255, (v - 110) * 255 // 110)).save(a.out)  # drops the faint rim a blurred hairline leaves
     ys, xs = np.where(best)

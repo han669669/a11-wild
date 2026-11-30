@@ -70,25 +70,10 @@ def region(mask, x, y):
     H, W = mask.shape
     if not (0 <= x < W and 0 <= y < H) or not mask[y, x]:
         sys.exit(f"--at {x},{y} is not inside the pack (it is on the stage, or outside the picture)")
-    out = np.zeros_like(mask)
-    stack = [(y, x)]
-    while stack:
-        cy, cx = stack.pop()
-        if out[cy, cx] or not mask[cy, cx]:
-            continue
-        x0 = cx
-        while x0 > 0 and mask[cy, x0 - 1] and not out[cy, x0 - 1]:
-            x0 -= 1
-        x1 = cx
-        while x1 < W - 1 and mask[cy, x1 + 1] and not out[cy, x1 + 1]:
-            x1 += 1
-        out[cy, x0:x1 + 1] = True
-        for ny in (cy - 1, cy + 1):
-            if 0 <= ny < H:
-                row = mask[ny, x0:x1 + 1] & ~out[ny, x0:x1 + 1]
-                for i in np.flatnonzero(row):
-                    stack.append((ny, x0 + int(i)))
-    return out
+    img = mask.astype(np.uint8)
+    ff_mask = np.zeros((H + 2, W + 2), np.uint8)
+    cv2.floodFill(img, ff_mask, (int(x), int(y)), 2, flags=4)
+    return img == 2
 
 
 def ratio(obj):

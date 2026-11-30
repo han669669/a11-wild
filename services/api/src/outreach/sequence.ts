@@ -57,21 +57,47 @@ export function linkedFirstSends(files: readonly ProspectFile[]): Map<string, Ou
   return linked;
 }
 
+/**
+ * Hash index of the latest sibling reply timestamp for each origin prospect id.
+ * Replaces O(P * E) scans inside `nextStep` with O(1) lookups.
+ */
+export function linkedReplyMaxAt(files: readonly ProspectFile[]): Map<string, string> {
+  const maxAt = new Map<string, string>();
+  for (const other of files) {
+    if (other.profile.test || other.profile.mergedInto) continue;
+    for (const event of other.events) {
+      if (event.type !== "reply" || !event.linkedFrom || event.linkedFrom === other.profile.id) continue;
+      const prev = maxAt.get(event.linkedFrom);
+      if (prev === undefined || event.at > prev) maxAt.set(event.linkedFrom, event.at);
+    }
+  }
+  return maxAt;
+}
+
 /** The next message of a contacted prospect and the day it is due, or nothing when the sequence is over. */
-export function nextStep(file: ProspectFile, files?: readonly ProspectFile[]): { step: 1 | 2; due: string } | undefined {
+export function nextStep(
+  file: ProspectFile,
+  files?: readonly ProspectFile[],
+  linkedReplies?: ReadonlyMap<string, string>,
+): { step: 1 | 2; due: string } | undefined {
   if (file.events.some((event) => event.type === "reply")) return undefined;
   const sent = new Map(file.sends.map((send) => [send.step, send]));
   const first = sent.get(0);
   if (!first || first.linkedFrom) return undefined;
-  if (files && !file.profile.test) {
-    const peerReplied = files.some(
-      (other) =>
-        other.profile.id !== file.profile.id &&
-        !other.profile.test &&
-        !other.profile.mergedInto &&
-        other.events.some((event) => event.type === "reply" && event.linkedFrom === file.profile.id && event.at >= first.at),
-    );
-    if (peerReplied) return undefined;
+  if (!file.profile.test) {
+    if (linkedReplies) {
+      const latest = linkedReplies.get(file.profile.id);
+      if (latest !== undefined && latest >= first.at) return undefined;
+    } else if (files) {
+      const peerReplied = files.some(
+        (other) =>
+          other.profile.id !== file.profile.id &&
+          !other.profile.test &&
+          !other.profile.mergedInto &&
+          other.events.some((event) => event.type === "reply" && event.linkedFrom === file.profile.id && event.at >= first.at),
+      );
+      if (peerReplied) return undefined;
+    }
   }
   const one = sent.get(1);
   if (!one) return { step: 1, due: dueDay(first.day, GAP_DAYS[1]) };

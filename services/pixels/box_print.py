@@ -205,48 +205,69 @@ def ink_points(a):
     return ys, xs
 
 
-def baseline_angle(a):
+def _projection_energy(values):
+    counts = np.bincount((values - values.min()).astype(np.intp))
+    return float(np.dot(counts, counts))
+
+
+def _coarse_to_fine(score_fn, lo, hi, coarse_step=0.5, fine_step=0.1, pad=0.6, top_k=3):
+    coarse = [(score_fn(float(x)), float(x)) for x in np.arange(lo, hi + 1e-6, coarse_step)]
+    coarse.sort(key=lambda item: item[0], reverse=True)
+    seeds = []
+    for _, x in coarse:
+        if all(abs(x - s) > pad for s in seeds):
+            seeds.append(x)
+            if len(seeds) >= top_k:
+                break
+    best_v, best_x = -1.0, lo
+    visited = set()
+    for seed in seeds:
+        f_lo = max(lo, seed - pad)
+        f_hi = min(hi, seed + pad)
+        for x in np.arange(f_lo, f_hi + 1e-6, fine_step):
+            xr = round(float(x), 4)
+            if xr in visited:
+                continue
+            visited.add(xr)
+            v = score_fn(xr)
+            if v > best_v:
+                best_v, best_x = v, xr
+    return best_x
+
+
+def baseline_angle(a, _pts=None):
     """Angle of a line of text in an alpha map (degrees, rising to the right is positive): the rotation that makes its rows sharpest."""
-    ys, xs = ink_points(a)
-    best = (-1.0, 0.0)
-    for d in np.arange(-30, 30.01, 0.1):
-        t = np.radians(d)
-        r = ys * np.cos(t) + xs * np.sin(t)
-        v = float((np.bincount((r - r.min()).astype(int)).astype(float) ** 2).sum())
-        if v > best[0]:
-            best = (v, d)
-    if abs(best[1]) >= 29.95:
+    ys, xs = ink_points(a) if _pts is None else _pts
+    best = _coarse_to_fine(lambda d: _projection_energy(ys * math.cos(math.radians(d)) + xs * math.sin(math.radians(d))), -30.0, 30.0)
+    if abs(best) >= 29.95:
         sys.exit("A typeset line rises more than 30 degrees, outside what the script measures. Nothing was written.")
-    return best[1]
+    return best
 
 
 def stem_tilt(a):
     """Tilt of the letter stems from the image vertical (degrees, top to the left is positive), for a line of text in an alpha map."""
-    base = baseline_angle(a)
     ys, xs = ink_points(a)
-    t = np.radians(base)
-    X, Y = xs * np.cos(t) - ys * np.sin(t), xs * np.sin(t) + ys * np.cos(t)
-    best = (-1.0, 0.0)
-    for lean in np.arange(-10, 30.01, 0.1):
-        u = X + (Y - Y.mean()) * np.tan(np.radians(lean))
-        v = float((np.bincount((u - u.min()).astype(int)).astype(float) ** 2).sum())
-        if v > best[0]:
-            best = (v, lean)
-    if best[1] <= -9.95 or best[1] >= 29.95:
+    base = baseline_angle(a, _pts=(ys, xs))
+    t = math.radians(base)
+    X, Y = xs * math.cos(t) - ys * math.sin(t), xs * math.sin(t) + ys * math.cos(t)
+    Y_centered = Y - Y.mean()
+    best = _coarse_to_fine(lambda lean: _projection_energy(X + Y_centered * math.tan(math.radians(lean))), -10.0, 30.0)
+    if best <= -9.95 or best >= 29.95:
         sys.exit("A typeset line's stems lean outside -10 to 30 degrees, outside what the script measures. Nothing was written.")
-    return base - best[1]
+    return base - best
 
 
-def set_tilt(a, now, want):
+def set_tilt(a, now, want, base=None):
     """Shear an alpha map along its own baseline so the stems tilt by `want` degrees from the image vertical instead of `now`.
     The shear runs in baseline coordinates about the line's centre, so the baseline keeps its angle and place."""
-    base = np.radians(baseline_angle(a))
-    ys, xs = np.nonzero(a > 0.5)
+    ys, xs = ink_points(a) if base is None else np.nonzero(a > 0.5)
+    base_deg = baseline_angle(a, _pts=(ys, xs)) if base is None else base
+    base_rad = math.radians(base_deg)
     c = np.array([xs.mean(), ys.mean()])
-    lean_now, lean_want = np.radians(np.degrees(base) - now), np.radians(np.degrees(base) - want)  # stem lean against the baseline normal
+    lean_now, lean_want = np.radians(base_deg - now), np.radians(base_deg - want)  # stem lean against the baseline normal
     k = np.tan(lean_now) - np.tan(lean_want)
-    e1 = np.array([np.cos(base), -np.sin(base)])  # along the baseline (image y points down)
-    e2 = np.array([np.sin(base), np.cos(base)])  # down, at right angles to it
+    e1 = np.array([np.cos(base_rad), -np.sin(base_rad)])  # along the baseline (image y points down)
+    e2 = np.array([np.sin(base_rad), np.cos(base_rad)])  # down, at right angles to it
     B = np.stack([e1, e2], axis=1)
     S = np.array([[1.0, k], [0.0, 1.0]])  # move along e1 by k for each pixel along e2
     A = B @ S @ B.T
@@ -268,8 +289,9 @@ def refine(H, box, gF, pg, pad=40):
     h, w = gF.shape
     x0, y0 = max(x0, 0), max(y0, 0)
     x1, y1 = min(x1, w), min(y1, h)
-    Wp = cv2.warpPerspective(pg, H, (w, h), flags=cv2.INTER_CUBIC)
-    dw, _ = darkness(Wp[y0:y1, x0:x1])
+    T_crop = np.array([[1.0, 0.0, -x0], [0.0, 1.0, -y0], [0.0, 0.0, 1.0]])
+    Wp_crop = cv2.warpPerspective(pg, T_crop @ H, (x1 - x0, y1 - y0), flags=cv2.INTER_CUBIC)
+    dw, _ = darkness(Wp_crop)
     df, _ = darkness(gF[y0:y1, x0:x1])
     dw = cv2.GaussianBlur(dw, (0, 0), 1.5)
     df = cv2.GaussianBlur(df, (0, 0), 1.5)

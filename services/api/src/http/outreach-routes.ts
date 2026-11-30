@@ -8,7 +8,7 @@ import { singaporeDay } from "../outreach/days.js";
 import { makeTestProspect } from "../outreach/load.js";
 import { BRAND, mailLink, messagesFor, profileLink } from "../outreach/messages.js";
 import { filtered, filterOf, numbersOf } from "../outreach/numbers.js";
-import { DAILY, linkedFirstSends, nextStep, sameContact, sameContactPeers } from "../outreach/sequence.js";
+import { DAILY, linkedFirstSends, linkedReplyMaxAt, nextStep, sameContact, sameContactPeers } from "../outreach/sequence.js";
 import { blockedValues, instagramHandle, isInstagramClosed, scrubInstagramText, scrubRouteInstagram, textShowsClosedInstagram } from "../outreach/blocked.js";
 import { approvedAd, owedAnswer, optedOut, routeCheckUnresolved, sendTarget, sendTargetUnavailable, sellsOf, stageOf, targetForChannel } from "../outreach/stage.js";
 import { adView, rowOf, todayPage } from "../outreach/today.js";
@@ -291,7 +291,9 @@ export function outreachRoutes(
     const [files, optOuts] = await Promise.all([store.all(), store.optOuts()]);
     const shared = sameContact(files);
     const linked = linkedFirstSends(files);
-    const rows = files.map((file) => rowOf(file, optOuts, shared, deps.now(), linked, files));
+    const linkedReplies = linkedReplyMaxAt(files);
+    const now = deps.now();
+    const rows = files.map((file) => rowOf(file, optOuts, shared, now, linked, undefined, linkedReplies));
     return c.json({
       numbers: numbersOf(files, optOuts),
       sectors: [...new Set(files.map((file) => file.profile.sector))].sort(),

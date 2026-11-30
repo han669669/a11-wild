@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "updatedAt": "2026-11-30T13:51:18.096Z",
+  "commit": "dc7d38e-dirty",
+  "platform": "linux-x64-8cpu",
+  "defaultMaxRegressionPct": 25,
+  "defaultCiMaxRegressionPct": 50,
+  "defaultMinRegressionMs": 2,
+  "benchmarks": {
+    "api.outreach.todayLists_600": {
+      "medianMs": 4.346,
+      "iqrMs": 0.724,
+      "p95Ms": 8.105,
+      "platform": "linux-x64-8cpu"
+    },
+    "api.outreach.rowOf_all_600": {
+      "medianMs": 4.875,
+      "iqrMs": 1.043,
+      "p95Ms": 5.842,
+      "platform": "linux-x64-8cpu"
+    },
+    "pixels.product_lock.cutout": {
+      "medianMs": 165.329,
+      "iqrMs": 0.831,
+      "p95Ms": 165.997,
+      "platform": "linux-x64-8cpu"
+    },
+    "pixels.box_print.angles": {
+      "medianMs": 10.029,
+      "iqrMs": 0.282,
+      "p95Ms": 10.657,
+      "platform": "linux-x64-8cpu"
+    },
+    "pixels.box_print.refine": {
+      "medianMs": 192.713,
+      "iqrMs": 16.307,
+      "p95Ms": 210.991,
+      "platform": "linux-x64-8cpu"
+    },
+    "pixels.pack_check.region": {
+      "medianMs": 0.635,
+      "iqrMs": 0.036,
+      "p95Ms": 0.75,
+      "platform": "linux-x64-8cpu"
+    },
+    "pixels.headline.layout_and_measure": {
+      "medianMs": 19.238,
+      "iqrMs": 8.709,
+      "p95Ms": 31.414,
+      "platform": "linux-x64-8cpu"
+    }
+  }
+}

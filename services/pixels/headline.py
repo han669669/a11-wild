@@ -60,6 +60,7 @@ lines too). A smooth light fall-off and photo grain are not an edge. Move --area
 under the words as one tone.
 """
 import argparse
+import functools
 import math
 import os
 import re
@@ -68,6 +69,7 @@ import unicodedata
 import urllib.parse
 import urllib.request
 
+import numpy as np
 from PIL import Image, ImageChops, ImageDraw, ImageFilter, ImageFont
 
 FORMATS = ["JPEG", "PNG", "WEBP"]
@@ -121,7 +123,8 @@ def resolve(file, family, fallback, wght, cache, what):
     sys.exit(f"the {what} font {family!r} (weight {int(round(wght or 400))}) is not on Google Fonts or cannot be downloaded: download the file the brand's own site serves (its @font-face url) and give it with --font, or give --fallback")
 
 
-def load_font(path, size, wght):
+@functools.lru_cache(maxsize=512)
+def _load_font_cached(path, mtime_ns, size, wght):
     font = ImageFont.truetype(path, size)
     if wght is not None:
         try:
@@ -130,6 +133,14 @@ def load_font(path, size, wght):
             return font  # not a variable font: the file's own weight
         font.set_variation_by_axes([wght if a.get("name") in (b"Weight", "Weight") else a["default"] for a in axes])
     return font
+
+
+def load_font(path, size, wght):
+    try:
+        mtime_ns = os.stat(path).st_mtime_ns
+    except OSError:
+        mtime_ns = -1
+    return _load_font_cached(path, mtime_ns, int(size), wght)
 
 
 def non_latin(text):
@@ -199,53 +210,86 @@ def layout(draw, path, sub_path, headline, subline, box_w, box_h, wght, sub_wght
 
 def _layout(draw, path, sub_path, headline, subline, box_w, box_h, wght, sub_wght, sub_ratio, gap, leading, caps, avoid_stub):
     words = headline.split()
+    sub_words = subline.split() if subline else []
     # The writer who broke the lines with "|" chose them: the wrap adds no break of its own, and the size comes down instead.
     most = min(MAX_LINES, words.count("|") + 1) if "|" in words else MAX_LINES
-    for size in range(int(box_h), 7, -1):
+
+    def fits_monotone_bound(size):
+        """Strictly monotonic upper-bound check: ignores non-monotonic cap_height accent jumps and stub checks."""
+        hf = load_font(path, size, wght)
+        hl = wrap(draw, words, hf, box_w)
+        if not hl or len(hl) > most:
+            return False
+        lh = int(size * leading)
+        # With caps=True, cap_height(hf, hl[0]) is at least cap_height("H") <= lh; stepping down from the
+        # ceiling guarantees we never skip a larger size where an accented word wrapped onto line 2.
+        total = min(cap_height(hf, "H"), lh) + lh * (len(hl) - 1) if caps else lh * len(hl)
+        if subline:
+            sf = load_font(sub_path, max(8, int(size * sub_ratio)), sub_wght)
+            sl = wrap(draw, sub_words, sf, box_w)
+            if not sl or len(sl) > 2:
+                return False
+            total += int(size * gap) + int(sf.size * 1.2) * len(sl)
+        return total <= box_h
+
+    def probe(size):
         hf = load_font(path, size, wght)
         hl = wrap(draw, words, hf, box_w)
         if not hl or len(hl) > most or (avoid_stub and stub(hl)):
-            continue
+            return None
         lh = int(size * leading)
         first = cap_height(hf, hl[0]) if caps else lh
         total, sf, sl, sh = first + lh * (len(hl) - 1), None, [], 0
         if subline:
             sf = load_font(sub_path, max(8, int(size * sub_ratio)), sub_wght)
-            sl = wrap(draw, subline.split(), sf, box_w)
+            sl = wrap(draw, sub_words, sf, box_w)
             if not sl or len(sl) > 2:
-                continue
-            sl = even(draw, subline.split(), sf, sl)
+                return None
+            sl = even(draw, sub_words, sf, sl)
             sh = int(sf.size * 1.2)
             total += int(size * gap) + sh * len(sl)
         if total <= box_h:
             return hf, hl, sf, sl, lh, sh
+        return None
+
+    # Binary search the monotonic upper-bound ceiling in O(log box_h) probes, then step down for exact match.
+    lo, hi = 8, int(box_h)
+    ceiling = 0
+    while lo <= hi:
+        mid = (lo + hi) // 2
+        if fits_monotone_bound(mid):
+            ceiling = mid
+            lo = mid + 1
+        else:
+            hi = mid - 1
+    if ceiling == 0:
+        return None
+    for size in range(ceiling, 7, -1):
+        fit = probe(size)
+        if fit is not None:
+            return fit
     return None
 
 
 def body_centre(logo):
     """The x of the logo's visual centre: a small mark set apart at its right top (a TM or R sign) is left out,
     or a centred logo leans left by half that mark's width."""
-    a = logo.getchannel("A").point(lambda v: 255 if v > 20 else 0)
-    w, h = a.size
-    px = a.load()
-    rows = []  # per column: the (top, bottom) of its ink, or None
-    for x in range(w):
-        ys = [y for y in range(h) if px[x, y]]
-        rows.append((ys[0], ys[-1]) if ys else None)
-    runs, start = [], None
-    for x, r in enumerate(rows + [None]):
-        if r and start is None:
-            start = x
-        elif not r and start is not None:
-            runs.append((start, x - 1))
-            start = None
-    if not runs:
+    alpha = np.asarray(logo.getchannel("A"))
+    h, w = alpha.shape
+    ink = alpha > 20
+    has = ink.any(axis=0)
+    if not has.any():
         return w / 2
+    tops = np.argmax(ink, axis=0)
+    bots = h - 1 - np.argmax(ink[::-1, :], axis=0)
+    padded = np.concatenate(([False], has, [False]))
+    changes = np.flatnonzero(padded[1:] != padded[:-1])
+    runs = [(int(changes[i]), int(changes[i + 1]) - 1) for i in range(0, len(changes), 2)]
     keep = len(runs)
     while keep > 1:  # drop small, short runs at the right end while together they stay narrow
         x0, x1 = runs[keep - 1]
-        bottom = max(rows[x][1] for x in range(x0, x1 + 1))
-        tall = bottom - min(rows[x][0] for x in range(x0, x1 + 1)) + 1
+        bottom = int(bots[x0:x1 + 1].max())
+        tall = bottom - int(tops[x0:x1 + 1].min()) + 1
         # a TM or R sits high; a trailing full stop or a low small glyph is part of the wordmark and stays
         if bottom > 0.5 * h or tall > 0.35 * h or runs[len(runs) - 1][1] - x0 + 1 > 0.1 * w:
             break
@@ -260,9 +304,9 @@ def busy_share(im, box):
     fine, wide = crop.filter(ImageFilter.GaussianBlur(2 * s)), crop.filter(ImageFilter.GaussianBlur(20 * s))
     ox, oy = box[0] - max(0, box[0] - 60), box[1] - max(0, box[1] - 60)
     w, h = box[2] - box[0], box[3] - box[1]
-    fp, wp = fine.load(), wide.load()
-    n = sum(1 for y in range(oy, oy + h) for x in range(ox, ox + w) if abs(fp[x, y] - wp[x, y]) > 12)
-    return n / max(1, w * h)
+    fa = np.asarray(fine, dtype=np.int16)[oy:oy + h, ox:ox + w]
+    wa = np.asarray(wide, dtype=np.int16)[oy:oy + h, ox:ox + w]
+    return float(np.count_nonzero(np.abs(fa - wa) > 12)) / max(1, w * h)
 
 
 SPLIT_STEP = 40  # the colour step (largest channel difference) across a few pixels that counts as a sharp edge

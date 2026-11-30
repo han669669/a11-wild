@@ -60,6 +60,7 @@ A private ad studio. An AI agent takes one brand and one product to three finish
 - **Outreach CRM updates.** Workbook updates are row-targeted only (never silently mass-overwrite unrelated drift) and always include a full-row diff report. Keep `pitch` and route notes in plain English with zero raw audit jargon (`docs/pitfalls-and-conventions.md`).
 - **Child sessions.** Clean up any child or subagent sessions (such as blind critics) as soon as their job is done.
 - **Fluid components** in `web/src/components/ui` and their helpers in `web/src/lib` stay as the registry ships them. Change them by adding them again from the registry.
+- **Performance regression gate (owner, 30-11-2026).** `npm run bench:check` runs in CI against `benchmarks/baseline.json`. Never weaken thresholds or update `benchmarks/baseline.json` (`--update-baseline --i-have-owner-approval`) without explicit owner authorisation.
 - **Testing (owner, 29-11-2026).**
   - Never write unit tests after you write code.
   - Highly prefer E2E tests as the sole testing mechanism (`npm run test:e2e`, plus full HTTP/MCP workflow tests and live probes). Use them to verify complex features work. At the end of E2E tests, produce a verifiable and repeatable artifact.
@@ -77,7 +78,7 @@ A private ad studio. An AI agent takes one brand and one product to three finish
 
 - Any spend on Parallel or fal at US$1 or more, and any AWS resource that costs money outside the plan. One exception (owner, 24-11-2026): a FindAll run of US$10 or less.
 - Inviting, disabling or removing a person. Approving an MCP client is the owner's own click. One exception (owner, 22-11-2026): a temporary sign-in for a check or a test of the live studio needs no yes. It writes only on made-up test data, and you remove it and its test data right after and confirm the sign-in list is as it was.
-- Deleting data, replacing a key.
+- Deleting data, replacing a key, or raising `benchmarks/baseline.json` thresholds/baselines.
 - Anything sent to another person.
 
 Go ahead without asking: code, docs, branches, pull requests, a merge under the standing rule (section 7), free local tests, read-only AWS calls.
