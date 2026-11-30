@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BATCH_KINDS, type Batch, CANON_SCOPES, type CanonScope, SHOWCASE_UPLOAD_MAX_BYTES } from "@a11-wild/shared";
 import type { BatchReads } from "../../batch/reads.js";
 import type { BatchStore } from "../../batch/store.js";
+import type { MadeCount } from "../../made/count.js";
 import { copyPicture, type Pictures } from "../../pictures/store.js";
 import type { ShowcaseService } from "../../showcase/service.js";
 import { REFERENCES_MAX, type References } from "../../taste/references.js";
@@ -30,6 +31,7 @@ export interface TasteToolDeps {
   proposals: ProposalStore;
   brandNotes: BrandNotes;
   showcase: ShowcaseService;
+  made: MadeCount;
 }
 
 const id = z.string().min(1).max(64);
@@ -45,7 +47,7 @@ const batchId = z.string().min(1).max(64).optional().describe("The batch you rea
 
 const aBatch = (batch: Batch) => (batch.test ? "A test batch" : "An outreach batch");
 
-export function tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes, showcase }: TasteToolDeps): ToolDefinition[] {
+export function tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes, showcase, made }: TasteToolDeps): ToolDefinition[] {
   /** A scope that names a brand names one the studio has. */
   async function checked(input: { kind: CanonScope["kind"]; brandId?: string | undefined } | undefined): Promise<CanonScope> {
     const found = scopeOf(input);
@@ -345,6 +347,22 @@ export function tasteTools({ canon, tasteLog, swipe, reads, references, batches,
         });
         const counts = await showcase.counts();
         return { item, counts };
+      },
+    }),
+    defineTool({
+      name: "made_add",
+      description:
+        "Records externally generated images (e.g. batches run in another tool) under an idempotency key so retries never double-count. Owner only. Returns whether the batch was newly recorded and the updated counts.",
+      input: {
+        count: z.number().int().min(1).max(10_000),
+        key: words(80).describe("Unique idempotency key for this external batch (e.g. '2026-11-30-zaccha')."),
+      },
+      writes: true,
+      handler: async ({ count, key }, context) => {
+        if (context.user.role !== "owner") throw new Refusal("Only the owner can update the image count.");
+        const added = await made.add(count, key);
+        const counts = await showcase.counts();
+        return { added, made: { images: counts.imagesMade, chosen: counts.selectedAds }, counts };
       },
     }),
   ];

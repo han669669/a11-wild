@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MADE_BEFORE } from "../../src/made/count.js";
-import { createStudio, json, sessionCookie } from "../helpers/deps.js";
+import { approvedClient, callTool, createStudio, json, sessionCookie } from "../helpers/deps.js";
 
 const JPEG = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46]);
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]);
@@ -172,5 +172,33 @@ describe("owner showcase", () => {
     });
     expect(del.status).toBe(200);
     expect(await studio.pictures.read(thumbKey, 1024)).toBeUndefined();
+  });
+
+  it("lets only the owner record external batches idempotently via made_add", async () => {
+    const studio = await createStudio();
+    const owner = await sessionCookie(studio);
+    await sessionCookie(studio, "member");
+    await approvedClient(studio);
+
+    const refused = await callTool(studio, "made_add", { count: 50, key: "2026-11-30-ext" }, { sub: "sub-member" });
+    expect(refused.error).toMatch(/owner/i);
+
+    const first = await callTool(studio, "made_add", { count: 50, key: "2026-11-30-ext" });
+    expect(first.error).toBeUndefined();
+    expect(first.value.added).toBe(true);
+    expect(first.value.made.images).toBe(MADE_BEFORE + 50);
+    expect(first.value.counts.imagesMade).toBe(MADE_BEFORE + 50);
+
+    // Retrying with the same key is a safe no-op and does not double-count.
+    const retry = await callTool(studio, "made_add", { count: 50, key: "2026-11-30-ext" });
+    expect(retry.error).toBeUndefined();
+    expect(retry.value.added).toBe(false);
+    expect(retry.value.made.images).toBe(MADE_BEFORE + 50);
+    expect(retry.value.counts.imagesMade).toBe(MADE_BEFORE + 50);
+
+    const page = (await json(await studio.app.request("/api/showcase", { headers: { cookie: owner } }))) as {
+      imagesMade: number;
+    };
+    expect(page.imagesMade).toBe(MADE_BEFORE + 50);
   });
 });
