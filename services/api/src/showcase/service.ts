@@ -2,10 +2,15 @@ import { randomUUID } from "node:crypto";
 import {
   type BatchKind,
   type Reference,
+  SHOWCASE_REEL_MAX_BYTES,
+  SHOWCASE_REEL_UPLOAD_TYPES,
   SHOWCASE_UPLOAD_MAX_BYTES,
   SHOWCASE_UPLOAD_TYPES,
   type ShowcaseItem,
   type ShowcasePage,
+  type ShowcaseReel,
+  type ShowcaseReelRef,
+  type ShowcaseReelUploadType,
   type ShowcaseUploadType,
 } from "@a11-wild/shared";
 import type { MadeCount } from "../made/count.js";
@@ -15,9 +20,14 @@ import { type References, REFERENCES_MAX } from "../taste/references.js";
 import type { ShowcaseStore } from "./store.js";
 
 const ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+const REEL_ID = /^[a-z0-9][a-z0-9._-]{0,39}$/;
 const SHOWCASE_LINK_SECONDS = 3600;
+const SHOWCASE_REELS_MAX = 8;
 const isUploadType = (type: string): type is ShowcaseUploadType => Object.hasOwn(SHOWCASE_UPLOAD_TYPES, type);
+const isReelUploadType = (type: string): type is ShowcaseReelUploadType => Object.hasOwn(SHOWCASE_REEL_UPLOAD_TYPES, type);
 const inboxKey = (uploadId: string) => `outreach/inbox/showcase/${uploadId}`;
+const isMp4 = (body: Uint8Array): boolean =>
+  body.byteLength >= 12 && body[4] === 0x66 && body[5] === 0x74 && body[6] === 0x79 && body[7] === 0x70;
 
 interface Deps {
   references: References;
@@ -66,18 +76,29 @@ export class ShowcaseService {
       this.deps.store.get(),
       this.deps.made.read(),
     ]);
-    const [items, reel, appendix] = await Promise.all([
+    const reelRefs =
+      media.reels !== undefined
+        ? media.reels
+        : media.reel
+          ? [{ id: "classic", label: "Classic", ...media.reel }]
+          : [];
+    const [items, reels, appendix] = await Promise.all([
       Promise.all(refs.map((ref) => this.toItem(ref))),
-      media.reel
-        ? Promise.all([
-            this.deps.pictures.viewUrl(media.reel.key, SHOWCASE_LINK_SECONDS),
-            media.reel.posterKey ? this.deps.pictures.viewUrl(media.reel.posterKey, SHOWCASE_LINK_SECONDS) : undefined,
-          ]).then(([viewUrl, posterUrl]) => ({
+      Promise.all(
+        reelRefs.map(async (entry) => {
+          const [viewUrl, posterUrl] = await Promise.all([
+            this.deps.pictures.viewUrl(entry.key, SHOWCASE_LINK_SECONDS),
+            entry.posterKey ? this.deps.pictures.viewUrl(entry.posterKey, SHOWCASE_LINK_SECONDS) : undefined,
+          ]);
+          return {
+            id: entry.id,
+            label: entry.label,
             viewUrl,
             ...(posterUrl ? { posterUrl } : {}),
-            ...(media.reel?.title ? { title: media.reel.title } : {}),
-          }))
-        : null,
+            ...(entry.title ? { title: entry.title } : {}),
+          };
+        }),
+      ),
       media.appendix
         ? this.deps.pictures.viewUrl(media.appendix.key, SHOWCASE_LINK_SECONDS).then((viewUrl) => ({
             viewUrl,
@@ -86,7 +107,15 @@ export class ShowcaseService {
           }))
         : null,
     ]);
-    return { items, reel, appendix, imagesMade: made.images };
+    const primary = reels[0];
+    const reel = primary
+      ? {
+          viewUrl: primary.viewUrl,
+          ...(primary.posterUrl ? { posterUrl: primary.posterUrl } : {}),
+          ...(primary.title ? { title: primary.title } : {}),
+        }
+      : null;
+    return { items, reel, reels, appendix, imagesMade: made.images };
   }
 
   async startUpload(input: { type: string; bytes: number }): Promise<{ uploadId: string; putUrl: string }> {
@@ -187,5 +216,99 @@ export class ShowcaseService {
   async reorder(ids: string[]): Promise<ShowcaseItem[]> {
     const updated = await this.deps.references.reorder(ids);
     return Promise.all(updated.map((ref) => this.toItem(ref)));
+  }
+
+  async startReelUpload(input: { type: string; bytes: number }): Promise<{ uploadId: string; putUrl: string }> {
+    if (!isReelUploadType(input.type)) throw new Refusal("The upload must be an MP4 video or a JPEG, PNG or WebP poster.");
+    const maxBytes = input.type === "video/mp4" ? SHOWCASE_REEL_MAX_BYTES : SHOWCASE_UPLOAD_MAX_BYTES;
+    if (!Number.isInteger(input.bytes) || input.bytes < 1 || input.bytes > maxBytes) {
+      throw new Refusal(
+        input.type === "video/mp4"
+          ? `The showreel video can be up to ${Math.round(SHOWCASE_REEL_MAX_BYTES / 1_000_000)} MB.`
+          : "The poster picture can be up to 8 MB.",
+      );
+    }
+    const uploadId = randomUUID();
+    return {
+      uploadId,
+      putUrl: await this.deps.pictures.putUrl(inboxKey(uploadId), input.type, input.bytes),
+    };
+  }
+
+  async addReel(input: {
+    id: string;
+    label: string;
+    title?: string;
+    videoUploadId: string;
+    posterUploadId?: string;
+    primary?: boolean;
+  }): Promise<ShowcaseReel[]> {
+    if (!REEL_ID.test(input.id)) throw new Refusal("The reel id must be lowercase letters, numbers, dots, underscores or hyphens.");
+    if (!ID.test(input.videoUploadId)) throw new Refusal("This is not the id of a video upload.");
+    if (input.posterUploadId !== undefined && !ID.test(input.posterUploadId)) {
+      throw new Refusal("This is not the id of a poster upload.");
+    }
+    const media = await this.deps.store.get();
+    const existing: ShowcaseReelRef[] =
+      media.reels !== undefined
+        ? media.reels
+        : media.reel
+          ? [{ id: "classic", label: "Classic", ...media.reel }]
+          : [];
+    const withoutDup = existing.filter((item) => item.id !== input.id);
+    if (withoutDup.length >= SHOWCASE_REELS_MAX) {
+      throw new Refusal(`The studio keeps ${SHOWCASE_REELS_MAX} showreels or fewer.`);
+    }
+
+    const videoInbox = inboxKey(input.videoUploadId);
+    const videoBody = await this.deps.pictures.read(videoInbox, SHOWCASE_REEL_MAX_BYTES);
+    if (!videoBody) throw new Refusal("The showreel video did not arrive, or it is over 50 MB. Upload it again.");
+    if (!isMp4(videoBody)) {
+      await this.deps.pictures.remove(videoInbox);
+      throw new Refusal("This file is not an MP4 video. Nothing of it was kept.");
+    }
+
+    let posterKey: string | undefined;
+    if (input.posterUploadId) {
+      const posterInbox = inboxKey(input.posterUploadId);
+      const posterBody = await this.deps.pictures.read(posterInbox, SHOWCASE_UPLOAD_MAX_BYTES);
+      const posterKind = posterBody ? pictureType(posterBody) : undefined;
+      if (!posterBody || !posterKind || !isUploadType(posterKind.type)) {
+        await this.deps.pictures.remove(posterInbox);
+        throw new Refusal("The poster file is missing or not a JPEG, PNG or WebP picture.");
+      }
+      posterKey = `showcase/reels/${input.id}-poster.${posterKind.ext}`;
+      await this.deps.pictures.put(posterKey, posterBody, posterKind.type);
+      await this.deps.pictures.remove(posterInbox);
+    }
+
+    const videoKey = `showcase/reels/${input.id}.mp4`;
+    await this.deps.pictures.put(videoKey, videoBody, "video/mp4");
+    await this.deps.pictures.remove(videoInbox);
+
+    const entry: ShowcaseReelRef = {
+      id: input.id,
+      label: input.label,
+      key: videoKey,
+      ...(posterKey ? { posterKey } : {}),
+      ...(input.title ? { title: input.title } : {}),
+    };
+    const reels = input.primary !== false ? [entry, ...withoutDup] : [...withoutDup, entry];
+    await this.deps.store.save({ ...media, reels });
+    return Promise.all(
+      reels.map(async (item) => {
+        const [viewUrl, posterUrl] = await Promise.all([
+          this.deps.pictures.viewUrl(item.key, SHOWCASE_LINK_SECONDS),
+          item.posterKey ? this.deps.pictures.viewUrl(item.posterKey, SHOWCASE_LINK_SECONDS) : undefined,
+        ]);
+        return {
+          id: item.id,
+          label: item.label,
+          viewUrl,
+          ...(posterUrl ? { posterUrl } : {}),
+          ...(item.title ? { title: item.title } : {}),
+        };
+      }),
+    );
   }
 }

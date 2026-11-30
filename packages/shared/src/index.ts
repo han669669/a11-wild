@@ -1570,6 +1570,9 @@ export interface Attention {
 export const SHOWCASE_UPLOAD_TYPES = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" } as const;
 export type ShowcaseUploadType = keyof typeof SHOWCASE_UPLOAD_TYPES;
 export const SHOWCASE_UPLOAD_MAX_BYTES = 8_000_000;
+export const SHOWCASE_REEL_UPLOAD_TYPES = { ...SHOWCASE_UPLOAD_TYPES, "video/mp4": "mp4" } as const;
+export type ShowcaseReelUploadType = keyof typeof SHOWCASE_REEL_UPLOAD_TYPES;
+export const SHOWCASE_REEL_MAX_BYTES = 50_000_000;
 
 /** One best ad on the owner's private showcase page (also an AI reference ad). */
 export interface ShowcaseItem {
@@ -1588,9 +1591,28 @@ export interface ShowcaseItem {
   addedAt: string;
 }
 
+/** One stored showreel reference in S3. */
+export interface ShowcaseReelRef {
+  id: string;
+  key: string;
+  label: string;
+  title?: string;
+  posterKey?: string;
+}
+
+/** One signed showreel returned to the owner's showcase page. */
+export interface ShowcaseReel {
+  id: string;
+  label: string;
+  viewUrl: string;
+  posterUrl?: string;
+  title?: string;
+}
+
 /** Stored showcase-only media (excluded from the best-ads count and from AI writer references). */
 export interface ShowcaseMedia {
   reel?: { key: string; title?: string; posterKey?: string };
+  reels?: ShowcaseReelRef[];
   appendix?: { key: string; title?: string; note?: string };
 }
 
@@ -1598,6 +1620,7 @@ export interface ShowcaseMedia {
 export interface ShowcasePage {
   items: ShowcaseItem[];
   reel: { viewUrl: string; posterUrl?: string; title?: string } | null;
+  reels?: ShowcaseReel[];
   appendix: { viewUrl: string; title?: string; note?: string } | null;
   imagesMade: number;
 }

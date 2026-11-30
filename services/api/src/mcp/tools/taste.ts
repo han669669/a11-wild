@@ -1,5 +1,12 @@
 import { z } from "zod";
-import { BATCH_KINDS, type Batch, CANON_SCOPES, type CanonScope, SHOWCASE_UPLOAD_MAX_BYTES } from "@a11-wild/shared";
+import {
+  BATCH_KINDS,
+  type Batch,
+  CANON_SCOPES,
+  type CanonScope,
+  SHOWCASE_REEL_MAX_BYTES,
+  SHOWCASE_UPLOAD_MAX_BYTES,
+} from "@a11-wild/shared";
 import type { BatchReads } from "../../batch/reads.js";
 import type { BatchStore } from "../../batch/store.js";
 import type { MadeCount } from "../../made/count.js";
@@ -347,6 +354,46 @@ export function tasteTools({ canon, tasteLog, swipe, reads, references, batches,
         });
         const counts = await showcase.counts();
         return { item, counts };
+      },
+    }),
+    defineTool({
+      name: "showcase_reel_upload_start",
+      description:
+        "Starts a direct owner upload for a showcase showreel MP4 (up to 50 MB) or its JPEG/PNG/WebP poster (up to 8 MB). Owner only. Returns an uploadId and a short-lived presigned PUT URL.",
+      input: {
+        type: z.enum(["video/mp4", "image/jpeg", "image/png", "image/webp"]),
+        bytes: z.number().int().min(1).max(SHOWCASE_REEL_MAX_BYTES),
+      },
+      writes: true,
+      handler: async ({ type, bytes }, context) => {
+        if (context.user.role !== "owner") throw new Refusal("Only the owner can upload a showreel.");
+        return showcase.startReelUpload({ type, bytes });
+      },
+    }),
+    defineTool({
+      name: "showcase_reel_add",
+      description:
+        "Saves an uploaded MP4 showreel (and optional poster) to the owner's showcase hero switcher, preserving any existing classic reel. Owner only.",
+      input: {
+        id: z.string().regex(/^[a-z0-9][a-z0-9._-]{0,39}$/),
+        label: words(40),
+        title: words(120).optional(),
+        videoUploadId: z.string().min(1).max(64),
+        posterUploadId: z.string().min(1).max(64).optional(),
+        primary: z.boolean().default(true),
+      },
+      writes: true,
+      handler: async ({ id, label, title, videoUploadId, posterUploadId, primary }, context) => {
+        if (context.user.role !== "owner") throw new Refusal("Only the owner can add a showreel.");
+        const reels = await showcase.addReel({
+          id,
+          label,
+          ...(title !== undefined ? { title } : {}),
+          videoUploadId,
+          ...(posterUploadId !== undefined ? { posterUploadId } : {}),
+          primary,
+        });
+        return { reels };
       },
     }),
     defineTool({
