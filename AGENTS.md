@@ -48,6 +48,7 @@ A private ad studio. An AI agent takes one brand and one product to three finish
 
 ## 6. Rules for the code
 
+- **Empirical by default.** Prefer working empirically by default. When relevant, investigate using actual data/logs first, test changes, measure the results, and prove fixes or improvements with evidence. Favor thorough one-shot solutions over guesses or ad-hoc patches. For performance work, be empirical and aim well beyond “good enough.” Skip full empirical rigor on clearly simple or exploratory tasks.
 - **Public repository.** No secret, key, account number, pool id, live address, email address or private link in any file, test, log or pull request. `npm run check:public` fails on them.
 - **House rules.** The owner's settled rules for every agent are in `services/api/src/houserules.ts`. The tool `rules_get` serves them, and creative tools refuse a call without the current `rulesVersion`. Change a rule there, raise the version, and add a line to `docs/decisions.md`.
 - **Rule budget.** Taste goes into the taste canon in plain words, never into code. A hard check in code tests only a true-or-false fact, and needs a real failure as its fixture.
