@@ -7,62 +7,26 @@ import { SlidingTabs } from "@/components/motion";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { useAttention } from "@/lib/attention";
+import { type BrandFilter, filterBrands, indexBrands } from "@/lib/brands-filter";
 import { useMe } from "@/lib/session";
 import { useQuery } from "@/lib/query";
 import { when } from "@/lib/when";
-
-type Filter = "all" | "needs_you" | "in_work";
 
 export function Brands() {
   const { value: brands, error, signedOut, reload } = useQuery("brands", api.brands);
   const isOwner = useMe().role === "owner";
   const [query, setQuery] = useState("");
-  const [filter, setFilter] = useState<Filter>("all");
+  const [filter, setFilter] = useState<BrandFilter>("all");
   const attentionBatches = useAttention().value?.batches;
 
-  const { items, counts, duplicateNames } = useMemo(() => {
-    const moving = (attentionBatches ?? []).filter((line) => !line.batch.test && line.batch.purpose !== "outreach" && line.who !== "nobody");
-    const list = brands ?? [];
-    const nameCounts = new Map<string, number>();
-    for (const entry of list) {
-      const key = entry.brand.name.trim().toLowerCase();
-      nameCounts.set(key, (nameCounts.get(key) ?? 0) + 1);
-    }
-    const dups = new Set([...nameCounts.entries()].filter(([, n]) => n > 1).map(([k]) => k));
-    const enriched = list.map((entry) => {
-      const own = moving.filter((line) => line.brand.id === entry.brand.id);
-      const asked = isOwner ? own.filter((line) => line.who === "owner").length : 0;
-      const inWork = own.length - asked;
-      return { ...entry, asked, inWork };
-    });
-    const needle = query.trim().toLowerCase();
-    const filtered = enriched
-      .filter((entry) => {
-        if (filter === "needs_you" && entry.asked === 0) return false;
-        if (filter === "in_work" && entry.asked === 0 && entry.inWork === 0) return false;
-        if (!needle) return true;
-        return (
-          entry.brand.name.toLowerCase().includes(needle) ||
-          entry.products.some((product) => product.name.toLowerCase().includes(needle))
-        );
-      })
-      .sort((a, b) => {
-        if (a.asked !== b.asked) return b.asked - a.asked;
-        if (a.inWork !== b.inWork) return b.inWork - a.inWork;
-        return a.brand.name.localeCompare(b.brand.name);
-      });
-    return {
-      items: filtered,
-      counts: {
-        all: enriched.length,
-        needs_you: enriched.filter((e) => e.asked > 0).length,
-        in_work: enriched.filter((e) => e.asked > 0 || e.inWork > 0).length,
-      },
-      duplicateNames: dups,
-    };
-  }, [brands, attentionBatches, isOwner, query, filter]);
+  const { enriched, counts, duplicateNames } = useMemo(
+    () => indexBrands(brands ?? [], attentionBatches, isOwner),
+    [brands, attentionBatches, isOwner],
+  );
 
-  const filterOptions: { id: Filter; label: string; count: number }[] = [
+  const items = useMemo(() => filterBrands(enriched, query, filter), [enriched, query, filter]);
+
+  const filterOptions: { id: BrandFilter; label: string; count: number }[] = [
     { id: "all", label: "All", count: counts.all },
     ...(isOwner ? [{ id: "needs_you" as const, label: "Needs you", count: counts.needs_you }] : []),
     { id: "in_work", label: "Active", count: counts.in_work },

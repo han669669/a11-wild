@@ -27,6 +27,7 @@ sys.path.insert(0, os.path.join(ROOT, "services", "pixels"))
 import box_print  # noqa: E402
 import headline  # noqa: E402
 import pack_check  # noqa: E402
+import photo_finish  # noqa: E402
 import product_lock  # noqa: E402
 
 
@@ -226,6 +227,38 @@ def main():
                 headline.body_centre(logo)
 
             results["pixels.headline.layout_and_measure"] = measure(run_headline, warmup=1, rounds=args.rounds)
+
+            # 5. photo_finish.finish on 1024x1280 4:5 synthetic ad photo
+            rng_pf = np.random.default_rng(7)
+            yy = np.linspace(0.0, 1.0, 1280, dtype=np.float32)[:, None]
+            xx = np.linspace(0.0, 1.0, 1024, dtype=np.float32)[None, :]
+            pf_arr = np.stack([
+                np.clip(0.25 + 0.72 * xx + 0.05 * rng_pf.standard_normal((1280, 1024), dtype=np.float32), 0, 1),
+                np.clip(0.18 + 0.65 * yy + 0.05 * rng_pf.standard_normal((1280, 1024), dtype=np.float32), 0, 1),
+                np.clip(0.30 + 0.50 * (1 - xx) * yy, 0, 1),
+            ], axis=-1)
+            pf_arr[120:260, 740:920] = np.array([0.96, 0.84, 0.22], dtype=np.float32)  # brand-colour swatch
+            pf_arr[300:420, 420:560] = 0.99  # specular highlight for halation
+            pf_img = Image.fromarray((pf_arr * 255).astype(np.uint8), "RGB")
+
+            def run_photo_finish():
+                return photo_finish.finish(
+                    pf_img,
+                    strength=1.0,
+                    sharp_boxes=[(0.05, 0.04, 0.25, 0.12)],
+                    seed=42,
+                    keep=[(0.96, 0.84, 0.22)],
+                )
+
+            results["pixels.photo_finish.finish"] = measure(run_photo_finish, warmup=1, rounds=args.rounds)
+
+            # 6. product_lock.widen_neck on 1024x1280 synthetic RGB jar image
+            neck_img = np.asarray(pf_img, dtype=np.uint8).copy()
+            results["pixels.product_lock.widen_neck"] = measure(
+                lambda: product_lock.widen_neck(neck_img, 120, 340, 560, 1.18, 512.0),
+                warmup=1,
+                rounds=args.rounds,
+            )
         finally:
             sys.stdout = old_stdout
             devnull.close()

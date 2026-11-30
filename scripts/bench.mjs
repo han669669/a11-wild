@@ -34,11 +34,11 @@ if (updateBaseline && !ownerApproved) {
   process.exit(2);
 }
 
-async function runOutreachBench() {
-  const tmpOut = path.join(ROOT, "benchmarks", `.bench-outreach-${process.pid}.mjs`);
+async function runTsBench(filename) {
+  const tmpOut = path.join(ROOT, "benchmarks", `.${filename.replace(/\.ts$/, "")}-${process.pid}.mjs`);
   try {
     await build({
-      entryPoints: [path.join(ROOT, "benchmarks", "bench-outreach.ts")],
+      entryPoints: [path.join(ROOT, "benchmarks", filename)],
       bundle: true,
       packages: "external",
       format: "esm",
@@ -74,7 +74,10 @@ function gitSha() {
 }
 
 const benchmarks = {};
-if (!pythonOnly) Object.assign(benchmarks, await runOutreachBench());
+if (!pythonOnly) {
+  Object.assign(benchmarks, await runTsBench("bench-outreach.ts"));
+  Object.assign(benchmarks, await runTsBench("bench-batch2.ts"));
+}
 if (!nodeOnly) Object.assign(benchmarks, runPixelsBench());
 
 const hasBaseline = fs.existsSync(BASELINE_PATH);

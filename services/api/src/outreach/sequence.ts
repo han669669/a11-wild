@@ -388,7 +388,7 @@ export class OutreachSequence {
 
   async setChannel(id: string, channel: OutreachChannel): Promise<OutreachEvent> {
     await this.store.get(id);
-    const file = (await this.store.all()).find((entry) => entry.profile.id === id);
+    const file = await this.store.file(id);
     if (!file || !targetForChannel(file, channel)) {
       throw new Refusal(
         channel === "whatsapp"

@@ -341,7 +341,7 @@ export function outreachRoutes(
   write("kind", (id, body) => sequence.setKind(id, body.kind, "owner"));
   write("choose", (id) => sequence.choose(id));
   write("remove", async (id) => {
-    const file = (await store.all()).find((entry) => entry.profile.id === id);
+    const file = await store.file(id);
     // A picture the owner uploaded to try the page goes with the test prospect, and only with a test prospect: a real one is refused below with its pictures untouched.
     // The pictures go first: if one cannot be removed, the prospect still names it and the removal can be run again.
     if (file?.profile.test) for (const ad of file.ads) if (ad.from === "owner") await deps.pictures.remove(ad.key);

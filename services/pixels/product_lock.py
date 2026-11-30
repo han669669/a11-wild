@@ -284,14 +284,25 @@ def pad45(a):
 def widen_neck(img, rim, neck_end, shoulder_end, factor, cx):
     """The model draws the open neck narrower than the body (bottle-like). The real jar is straight-sided under a cap that is almost
     as wide as the body, so widen the neck rows by `factor` about the jar's centre, easing back to 1.0 by shoulder_end."""
+    import cv2
+
     out = img.copy()
+    if rim > shoulder_end:
+        return out
     w = img.shape[1]
-    xs = np.arange(w, dtype=float)
-    for y in range(rim, shoulder_end + 1):
-        f = factor if y <= neck_end else 1 + (factor - 1) * (shoulder_end - y) / max(1, shoulder_end - neck_end)
-        src = cx + (xs - cx) / f
-        for c in range(3):
-            out[y, :, c] = np.interp(src, xs, img[y, :, c])
+    ys = np.arange(rim, shoulder_end + 1, dtype=np.float32)
+    denom = float(max(1, shoulder_end - neck_end))
+    fs = np.where(ys <= neck_end, np.float32(factor), np.float32(1.0) + np.float32(factor - 1.0) * (shoulder_end - ys) / np.float32(denom))
+    xs = np.arange(w, dtype=np.float32)
+    map_x = (np.float32(cx) + (xs[None, :] - np.float32(cx)) / fs[:, None]).astype(np.float32)
+    map_y = np.broadcast_to(np.arange(len(ys), dtype=np.float32)[:, None], (len(ys), w)).copy()
+    out[rim:shoulder_end + 1] = cv2.remap(
+        img[rim:shoulder_end + 1],
+        map_x,
+        map_y,
+        cv2.INTER_LINEAR,
+        borderMode=cv2.BORDER_REPLICATE,
+    )
     return out
 
 

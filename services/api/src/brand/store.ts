@@ -97,6 +97,13 @@ export class BrandStore {
     return productRecord(item);
   }
 
+  /** Direct product read when brandId is already known: 1 GetItem instead of 2. */
+  async productOf(brandId: string, productId: string): Promise<Product> {
+    const item = await this.table.get<ProductItem>(brandKey(brandId), `PRODUCT#${productId}`);
+    if (item) return productRecord(item);
+    return this.product(productId);
+  }
+
   async appendProductPhotos(productId: string, photos: ProductPhoto[]): Promise<Product> {
     const pointer = await this.table.get<Item & { brandId: string }>("PRODUCT", productId);
     const item = pointer && (await this.table.get<ProductItem>(brandKey(pointer.brandId), `PRODUCT#${productId}`));

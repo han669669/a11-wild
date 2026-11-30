@@ -164,7 +164,7 @@ export class OutreachDesk {
     } else {
       await store.addEvent(id, { type: "kind", kind: input.mark }, "agent");
     }
-    const after = (await store.all()).find((entry) => entry.profile.id === id) as ProspectFile;
+    const after = (await store.file(id)) as ProspectFile;
     return { stage: stageOf(after, optOuts, linkedSend) };
   }
 
@@ -218,7 +218,7 @@ export class OutreachDesk {
       ...(warning ? { warning } : {}),
     });
     if (saved) return { ad: shown(saved), already: false };
-    const again = (await store.all()).find((entry) => entry.profile.id === file.profile.id)?.ads.filter(same).at(-1);
+    const again = (await store.file(file.profile.id))?.ads.filter(same).at(-1);
     if (again) return { ad: shown(again), already: true };
     throw new Refusal("Another ad was attached to this brand at the same moment. Call outreach_attach again.");
   }

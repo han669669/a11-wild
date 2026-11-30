@@ -96,14 +96,20 @@ export class OutreachStore {
     const files = new Map<string, ProspectFile>();
     // The profile's key sorts before the keys of its ads, events and sends.
     for (const item of await this.table.query<Item>(PK)) {
-      const [, id, part] = item.sk.split("#");
-      if (!id) continue;
-      if (part === undefined) {
+      const sk = item.sk;
+      if (!sk.startsWith("P#")) continue;
+      const secondHash = sk.indexOf("#", 2);
+      if (secondHash === -1) {
+        const id = sk.slice(2);
+        if (!id) continue;
         files.set(id, { profile: record<Prospect>(item as Item & Prospect), ads: [], sends: [], events: [] });
         continue;
       }
+      const id = sk.slice(2, secondHash);
       const file = files.get(id);
       if (!file) continue;
+      const thirdHash = sk.indexOf("#", secondHash + 1);
+      const part = thirdHash === -1 ? sk.slice(secondHash + 1) : sk.slice(secondHash + 1, thirdHash);
       if (part === "AD") file.ads.push(record<OutreachAd>(item as unknown as Item & OutreachAd));
       else if (part === "S") file.sends.push(record<OutreachSend>(item as unknown as Item & OutreachSend));
       else if (part === "E") file.events.push(record<OutreachEvent>(item as unknown as Item & OutreachEvent));
@@ -111,6 +117,32 @@ export class OutreachStore {
     return [...files.values()]
       .filter((file) => options.includeMerged || !file.profile.mergedInto)
       .sort((a, b) => Number(a.profile.test ?? false) - Number(b.profile.test ?? false) || a.profile.n - b.profile.n || a.profile.id.localeCompare(b.profile.id));
+  }
+
+  /** One prospect with its ads, sends and events, via a prefix-scoped query instead of a full partition scan. */
+  async file(id: string, options: { includeMerged?: boolean } = {}): Promise<ProspectFile | undefined> {
+    const base = profileKey(id);
+    const items = await this.table.query<Item>(PK, { prefix: base });
+    let profile: Prospect | undefined;
+    const ads: OutreachAd[] = [];
+    const sends: OutreachSend[] = [];
+    const events: OutreachEvent[] = [];
+    const subPrefix = `${base}#`;
+    for (const item of items) {
+      if (item.sk === base) {
+        profile = record<Prospect>(item as Item & Prospect);
+        continue;
+      }
+      if (!item.sk.startsWith(subPrefix)) continue;
+      const rest = item.sk.slice(subPrefix.length);
+      const sep = rest.indexOf("#");
+      const part = sep === -1 ? rest : rest.slice(0, sep);
+      if (part === "AD") ads.push(record<OutreachAd>(item as unknown as Item & OutreachAd));
+      else if (part === "S") sends.push(record<OutreachSend>(item as unknown as Item & OutreachSend));
+      else if (part === "E") events.push(record<OutreachEvent>(item as unknown as Item & OutreachEvent));
+    }
+    if (!profile || (!options.includeMerged && profile.mergedInto)) return undefined;
+    return { profile, ads, sends, events };
   }
 
   async find(id: string): Promise<Prospect | undefined> {
@@ -271,7 +303,8 @@ export class OutreachStore {
   async removeTest(id: string): Promise<number> {
     const profile = await this.get(id);
     if (!profile.test) throw new Refusal("Only a test prospect can be removed.");
-    const items = (await this.table.query<Item>(PK)).filter((item) => item.sk === profileKey(id) || item.sk.startsWith(`${profileKey(id)}#`));
+    const base = profileKey(id);
+    const items = (await this.table.query<Item>(PK, { prefix: base })).filter((item) => item.sk === base || item.sk.startsWith(`${base}#`));
     // The profile goes last: a removal that stops half way can be run again.
     for (const item of items.sort((a, b) => b.sk.localeCompare(a.sk))) await this.table.delete(PK, item.sk);
     return items.length;

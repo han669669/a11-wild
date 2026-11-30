@@ -99,67 +99,108 @@ def box_fracs(s):
 
 
 def luma(a):
-    return a[..., 0] * 0.2126 + a[..., 1] * 0.7152 + a[..., 2] * 0.0722
+    return (
+        a[..., 0] * np.float32(0.2126)
+        + a[..., 1] * np.float32(0.7152)
+        + a[..., 2] * np.float32(0.0722)
+    )
 
 
 def tone(a, p, k):
     """Soft highlight shoulder, a small black lift and a trim of only the most saturated colours."""
-    s0, white, black = p["shoulder"], p["white"], p["black"]
+    s0 = np.float32(p["shoulder"])
+    white = np.float32(p["white"])
+    black = np.float32(p["black"])
+    kf = np.float32(k)
     # Shoulder: below s0 unchanged; above it an exponential approach to `white` with matching slope at s0.
-    span = white - s0
-    over = np.maximum(a - s0, 0)
-    rolled = np.where(a > s0, s0 + span * (1 - np.exp(-over / span)), a)
-    out = a + (rolled - a) * k
-    out = black * k + out * (1 - black * k)
+    # Evaluate exp() only on highlight pixels (> s0) instead of every channel of every pixel.
+    out = a.copy()
+    mask = out > s0
+    if mask.any():
+        span = np.float32(white - s0)
+        vals = out[mask]
+        rolled = s0 + span * (np.float32(1.0) - np.exp((s0 - vals) / span))
+        out[mask] = vals + (rolled - vals) * kf
+    bk = np.float32(black * kf)
+    if bk != 0:
+        out *= np.float32(1.0 - bk)
+        out += bk
     # Saturation trim around each pixel's own luminance; a grey stays grey.
+    # Explicit 3-channel max/min uses SIMD ufuncs (~20x faster than generic axis=-1 reduction).
+    r, g, b = out[..., 0], out[..., 1], out[..., 2]
+    mx = np.maximum(np.maximum(r, g), b)
+    mn = np.minimum(np.minimum(r, g), b)
+    sat = (mx - mn) / np.maximum(mx, np.float32(1e-4))
+    keep = np.float32(1.0) - np.float32(p["sat_trim"] * k) * (sat * sat)
     y = luma(out)[..., None]
-    mx, mn = out.max(-1, keepdims=True), out.min(-1, keepdims=True)
-    sat = (mx - mn) / np.maximum(mx, 1e-4)
-    keep = 1 - p["sat_trim"] * k * sat ** 2
-    return np.clip(y + (out - y) * keep, 0, 1)
+    out -= y
+    out *= keep[..., None]
+    out += y
+    np.clip(out, np.float32(0.0), np.float32(1.0), out=out)
+    return out
 
 
 def soften(a, p, k, scale, sharp, cv2):
     sig = p["soften_px"] * scale
     blur = cv2.GaussianBlur(a, (0, 0), sig)
-    mix = p["soften_mix"] * k * (1 - sharp)[..., None]
+    mix = (np.float32(p["soften_mix"] * k) * (np.float32(1.0) - sharp))[..., None]
     return a + (blur - a) * mix
 
 
 def halation(a, p, k, scale, cv2):
     y = luma(a)
-    hi = np.clip((y - p["halation_thr"]) / (1 - p["halation_thr"]), 0, 1)
-    glow = cv2.GaussianBlur(hi.astype(np.float32), (0, 0), p["halation_px"] * scale)
-    tint = np.array([1.0, 0.42, 0.18], np.float32)  # warm red-orange, as film halation
-    add = glow[..., None] * tint * p["halation_mix"] * k
-    return 1 - (1 - a) * (1 - add)  # screen blend: it can only brighten, never clip hard
+    thr = np.float32(p["halation_thr"])
+    hi = np.clip((y - thr) / np.float32(1.0 - thr), np.float32(0.0), np.float32(1.0)).astype(np.float32, copy=False)
+    sig = p["halation_px"] * scale
+    h, w = hi.shape
+    # A large smooth Gaussian glow has negligible energy above Nyquist/4: 4x downsample-blur-upsample is ~12x faster.
+    if sig >= 4.0 and min(h, w) >= 32:
+        sw, sh = max(1, w // 4), max(1, h // 4)
+        small = cv2.resize(hi, (sw, sh), interpolation=cv2.INTER_AREA)
+        small = cv2.GaussianBlur(small, (0, 0), sig / 4.0)
+        glow = cv2.resize(small, (w, h), interpolation=cv2.INTER_LINEAR)
+    else:
+        glow = cv2.GaussianBlur(hi, (0, 0), sig)
+    tint = np.array([1.0, 0.42, 0.18], np.float32) * np.float32(p["halation_mix"] * k)  # warm red-orange, as film halation
+    add = glow[..., None] * tint
+    return np.float32(1.0) - (np.float32(1.0) - a) * (np.float32(1.0) - add)  # screen blend: it can only brighten, never clip hard
 
 
 def radius(h, w):
-    yy, xx = np.mgrid[0:h, 0:w].astype(np.float32)
-    cx, cy = (w - 1) / 2, (h - 1) / 2
-    r = np.hypot(xx - cx, yy - cy) / np.hypot(cx, cy)  # 0 at the centre, 1 at the far corners
-    return r, xx, yy, cx, cy
+    cx, cy = np.float32((w - 1) / 2.0), np.float32((h - 1) / 2.0)
+    dx = np.arange(w, dtype=np.float32) - cx
+    dy = np.arange(h, dtype=np.float32) - cy
+    corner = np.float32(np.hypot(float(cx), float(cy)))
+    r = np.sqrt(dx * dx + (dy * dy)[:, None]) / corner  # 0 at the centre, 1 at the far corners
+    return r, float(cx), float(cy), float(corner)
 
 
 def lens(a, p, k, scale, sharp, cv2):
     h, w = a.shape[:2]
-    r, xx, yy, cx, cy = radius(h, w)
-    # Lateral colour fringe: red a little larger and blue a little smaller than green, growing with the radius.
+    r, cx, cy, corner = radius(h, w)
+    # Lateral colour fringe: pure radial scale around (cx, cy) via warpAffine (zero coordinate-grid allocation).
     out = a.copy()
-    corner = np.hypot(cx, cy)
     for ch, sign in ((0, 1.0), (2, -1.0)):
-        f = 1 + sign * p["fringe_px"] * scale * k / corner
-        mx = (cx + (xx - cx) / f).astype(np.float32)
-        my = (cy + (yy - cy) / f).astype(np.float32)
-        out[..., ch] = cv2.remap(a[..., ch], mx, my, cv2.INTER_LINEAR, borderMode=cv2.BORDER_REFLECT)
-    out = a + (out - a) * (1 - sharp)[..., None]
+        f = 1.0 + sign * p["fringe_px"] * scale * k / corner
+        inv_f = 1.0 / f
+        M = np.array([[inv_f, 0.0, cx * (1.0 - inv_f)], [0.0, inv_f, cy * (1.0 - inv_f)]], dtype=np.float32)
+        out[..., ch] = cv2.warpAffine(
+            a[..., ch],
+            M,
+            (w, h),
+            flags=cv2.INTER_LINEAR | cv2.WARP_INVERSE_MAP,
+            borderMode=cv2.BORDER_REFLECT,
+        )
+    not_sharp = np.float32(1.0) - sharp
+    out = a + (out - a) * not_sharp[..., None]
     # Corners a little softer than the centre (no lens is sharp to the corners).
     soft = cv2.GaussianBlur(out, (0, 0), p["edge_soft_px"] * scale)
-    m = (np.clip((r - 0.55) / 0.45, 0, 1) ** 2 * k * (1 - sharp))[..., None]
+    edge = np.clip((r - np.float32(0.55)) / np.float32(0.45), np.float32(0.0), np.float32(1.0))
+    m = (edge * edge * np.float32(k) * not_sharp)[..., None]
     out = out + (soft - out) * m
     # Vignette: a smooth cos^4-like fall-off, only in the outer part of the frame.
-    v = 1 - p["vignette"] * k * np.clip((r - 0.35) / 0.65, 0, 1) ** 2
+    vig = np.clip((r - np.float32(0.35)) / np.float32(0.65), np.float32(0.0), np.float32(1.0))
+    v = np.float32(1.0) - np.float32(p["vignette"] * k) * (vig * vig)
     return out * v[..., None]
 
 
@@ -168,20 +209,25 @@ def grain(a, p, k, scale, rng, cv2):
     sig = max(p["grain_px"] * scale, 0.3)
 
     def field():
-        n = rng.standard_normal((h, w)).astype(np.float32)
-        n = cv2.GaussianBlur(n, (0, 0), sig)
-        return n / max(float(n.std()), 1e-6)
+        n = cv2.GaussianBlur(rng.standard_normal((h, w)).astype(np.float32), (0, 0), sig)
+        _, sd = cv2.meanStdDev(n)
+        n *= np.float32(1.0 / max(float(sd[0, 0]), 1e-6))
+        return n
 
     y = luma(a)
     # Strongest in the mid-tones, weaker in the deep shadows and bright highlights (film), never zero.
-    wgt = 0.25 + 0.75 * np.clip(4 * y * (1 - y), 0, 1) ** 0.8
-    amp = p["grain_amp"] * k * wgt
-    out = a + (field() * amp)[..., None]
+    wgt = np.float32(0.25) + np.float32(0.75) * np.clip(np.float32(4.0) * y * (np.float32(1.0) - y), np.float32(0.0), np.float32(1.0)) ** np.float32(0.8)
+    amp = np.float32(p["grain_amp"] * k) * wgt
+    lum_n = field()
+    lum_n *= amp
+    out = a + lum_n[..., None]
     ca = p["grain_chroma"]
     if ca > 0:
+        # Preserve the exact per-channel PRNG draw order (lum, R, G, B) so --seed stays bit-identical.
         chroma = np.stack([field(), field(), field()], -1)
         chroma -= luma(chroma)[..., None]  # colour only: no change in luma()
-        out = out + chroma * (amp * ca)[..., None]
+        chroma *= (amp * np.float32(ca))[..., None]
+        out += chroma
     return out
 
 
@@ -204,9 +250,15 @@ def hex_rgb(s):
 def keep_mask(a, colours):
     """1 where a pixel is near one of the colours (kept exact by tone and halation), 0 far from all of them."""
     m = np.zeros(a.shape[:2], np.float32)
+    r, g, b = a[..., 0], a[..., 1], a[..., 2]
+    inv_span = np.float32(1.0 / (KEEP_FAR - KEEP_NEAR))
+    far = np.float32(KEEP_FAR)
     for c in colours:
-        d = np.sqrt(((a - np.asarray(c, np.float32)) ** 2).sum(-1))
-        m = np.maximum(m, np.clip((KEEP_FAR - d) / (KEEP_FAR - KEEP_NEAR), 0, 1))
+        d0 = r - np.float32(c[0])
+        d1 = g - np.float32(c[1])
+        d2 = b - np.float32(c[2])
+        d = np.sqrt(d0 * d0 + d1 * d1 + d2 * d2)
+        np.maximum(m, np.clip((far - d) * inv_span, np.float32(0.0), np.float32(1.0)), out=m)
     return m[..., None]
 
 

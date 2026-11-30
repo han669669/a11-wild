@@ -33,8 +33,15 @@ export class MemoryTable implements Table {
     return true;
   }
 
-  async query<T extends Item>(pk: string): Promise<T[]> {
-    return [...this.items.values()].filter((item) => item.pk === pk).map((item) => structuredClone(item) as T);
+  async query<T extends Item>(pk: string, options: { prefix?: string } = {}): Promise<T[]> {
+    const { prefix } = options;
+    const result: T[] = [];
+    for (const item of this.items.values()) {
+      if (item.pk !== pk) continue;
+      if (prefix && !item.sk.startsWith(prefix)) continue;
+      result.push(structuredClone(item) as T);
+    }
+    return result;
   }
 
   async add(pk: string, sk: string, attribute: string, amount: number, options: { ceiling?: number } = {}): Promise<boolean> {

@@ -34,7 +34,7 @@ export interface Table {
   ): Promise<boolean>;
   /** With `ifEquals`, deletes only while that attribute still has that value. Returns false when it does not. */
   delete(pk: string, sk: string, options?: { ifEquals?: { attribute: string; value: string } }): Promise<boolean>;
-  query<T extends Item>(pk: string): Promise<T[]>;
+  query<T extends Item>(pk: string, options?: { prefix?: string }): Promise<T[]>;
   /**
    * Adds a whole number to a number attribute in one step, and makes the item when it is missing.
    * With `ceiling`, adds only while the new value stays at or under it, and returns false otherwise.
@@ -132,15 +132,16 @@ export class DynamoTable implements Table {
     }
   }
 
-  async query<T extends Item>(pk: string): Promise<T[]> {
+  async query<T extends Item>(pk: string, options: { prefix?: string } = {}): Promise<T[]> {
     const items: T[] = [];
     let startKey: Record<string, unknown> | undefined;
+    const { prefix } = options;
     do {
       const page = await this.doc.send(
         new QueryCommand({
           TableName: this.tableName,
-          KeyConditionExpression: "pk = :pk",
-          ExpressionAttributeValues: { ":pk": pk },
+          KeyConditionExpression: prefix ? "pk = :pk AND begins_with(sk, :prefix)" : "pk = :pk",
+          ExpressionAttributeValues: prefix ? { ":pk": pk, ":prefix": prefix } : { ":pk": pk },
           // A gate reads right after a write: it must see that write, as `get` does.
           ConsistentRead: true,
           ExclusiveStartKey: startKey,

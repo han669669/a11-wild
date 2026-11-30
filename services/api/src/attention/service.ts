@@ -16,7 +16,7 @@ import type { ProposalStore } from "../taste/proposals.js";
 
 export interface AttentionDeps {
   batches: Pick<BatchStore, "list" | "ideas">;
-  brands: Pick<BrandStore, "brand" | "product">;
+  brands: Pick<BrandStore, "brand" | "product"> & Partial<Pick<BrandStore, "brands" | "productOf">>;
   gate: Pick<SpendGate, "peek">;
   picks: Pick<PickStore, "all">;
   meta: Pick<MetaStore, "all">;
@@ -70,7 +70,14 @@ export class AttentionService {
 
   private async batches(): Promise<BatchLine[]> {
     const { batches, brands } = this.deps;
-    // One read for each brand and each product, however many batches share it.
+    const list = await batches.list();
+    if (list.length === 0) return [];
+    const uniqueBrandIds = new Set(list.map((batch) => batch.brandId));
+    // Kick off bulk brand load without blocking product/facts reads; sparse dashboards (<=3 brands) use point reads.
+    const brandMapPromise =
+      uniqueBrandIds.size > 3 && brands.brands
+        ? brands.brands().then((kits) => new Map(kits.map((kit) => [kit.id, kit])))
+        : undefined;
     const brandOf = new Map<string, ReturnType<typeof brands.brand>>();
     const productOf = new Map<string, ReturnType<typeof brands.product>>();
     const once = <T>(seen: Map<string, Promise<T>>, id: string, read: (id: string) => Promise<T>): Promise<T> => {
@@ -78,11 +85,18 @@ export class AttentionService {
       seen.set(id, known);
       return known;
     };
+    const readBrand = async (id: string) => {
+      const preloaded = (await brandMapPromise)?.get(id);
+      if (preloaded) return preloaded;
+      return once(brandOf, id, (brandId) => brands.brand(brandId));
+    };
     return Promise.all(
-      (await batches.list()).map(async (batch): Promise<BatchLine> => {
+      list.map(async (batch): Promise<BatchLine> => {
         const [brand, product, facts] = await Promise.all([
-          once(brandOf, batch.brandId, (id) => brands.brand(id)),
-          once(productOf, batch.productId, (id) => brands.product(id)),
+          readBrand(batch.brandId),
+          once(productOf, `${batch.brandId}#${batch.productId}`, () =>
+            brands.productOf ? brands.productOf(batch.brandId, batch.productId) : brands.product(batch.productId),
+          ),
           this.facts(batch),
         ]);
         const { id, label, kind, state, test, purpose, createdAt } = batch;
@@ -102,7 +116,12 @@ export class AttentionService {
     const { batches, gate, picks, meta } = this.deps;
     const [estimates, picksLeft, text] = await Promise.all([
       Promise.all(spendStagesOf(batch).map(async (stage) => ({ stage, estimate: await gate.peek(batch.id, stage) }))),
-      mayWaitForPick(batch) ? Promise.all([batches.ideas(batch.id), picks.all(batch.id)]).then(([ideas, made]) => ideas.filter((idea) => !made.some((pick) => pick.ideaId === idea.id)).length) : 0,
+      mayWaitForPick(batch)
+        ? Promise.all([batches.ideas(batch.id), picks.all(batch.id)]).then(([ideas, made]) => {
+            const picked = new Set(made.map((pick) => pick.ideaId));
+            return ideas.filter((idea) => !picked.has(idea.id)).length;
+          })
+        : 0,
       mayWaitForMeta(batch) ? meta.all(batch.id).then(textWaits) : false,
     ]);
     const spend = estimates.find(({ estimate }) => estimate && waitsForYes(estimate))?.stage;
