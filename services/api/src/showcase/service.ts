@@ -51,6 +51,15 @@ export class ShowcaseService {
     };
   }
 
+  async counts(): Promise<{ selectedAds: number; brands: number; imagesMade: number }> {
+    const [refs, made] = await Promise.all([this.deps.references.all(), this.deps.made.read()]);
+    return {
+      selectedAds: refs.length,
+      brands: new Set(refs.map((ref) => ref.brand)).size,
+      imagesMade: made.images,
+    };
+  }
+
   async page(): Promise<ShowcasePage> {
     const [refs, media, made] = await Promise.all([
       this.deps.references.all(),
@@ -123,19 +132,20 @@ export class ShowcaseService {
       await this.deps.pictures.remove(inbox);
       throw new Refusal("This file is not a JPEG, PNG or WebP picture. Nothing of it was kept.");
     }
+    const pictureId = randomUUID();
     let thumb: Reference["thumb"];
     if (input.thumbUploadId) {
       const thumbInbox = inboxKey(input.thumbUploadId);
       const thumbBody = await this.deps.pictures.read(thumbInbox, SHOWCASE_UPLOAD_MAX_BYTES);
       const thumbKind = thumbBody ? pictureType(thumbBody) : undefined;
       if (thumbBody && thumbKind && isUploadType(thumbKind.type)) {
-        const thumbKey = `references/thumbs/${input.uploadId}.${thumbKind.ext}`;
+        const thumbKey = `references/thumbs/${pictureId}.${thumbKind.ext}`;
         await this.deps.pictures.put(thumbKey, thumbBody, thumbKind.type);
         thumb = { key: thumbKey, sourceUrl: "owner:upload" };
       }
       await this.deps.pictures.remove(thumbInbox);
     }
-    const key = `references/${input.uploadId}.${kind.ext}`;
+    const key = `references/${pictureId}.${kind.ext}`;
     await this.deps.pictures.put(key, body, kind.type);
     await this.deps.pictures.remove(inbox);
     const minOrder = existing.reduce((min, ref) => (ref.order !== undefined && ref.order < min ? ref.order : min), 0);

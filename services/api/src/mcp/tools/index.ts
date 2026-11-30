@@ -165,7 +165,7 @@ export function studioTools(parts: StudioParts) {
     ...brandTools({ batches, brands, brandNotes, canon, packs, parallel, pictures, net }),
     ...factTools({ brands, facts, parallel }),
     ...leadTools({ brands, parallel, watches: new Watches(table, parallel, now) }),
-    ...tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes }),
+    ...tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes, showcase }),
     ...importTools({ importer }),
     ...batchTools({ batches, brands, facts, truth, reads, critic: criticStore, done, copy, briefs, desk }),
     ...conceptTools({ batches, brands, facts, reads, briefs, conceptPicks, conceptBoard }),

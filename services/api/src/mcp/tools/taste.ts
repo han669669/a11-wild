@@ -1,8 +1,9 @@
 import { z } from "zod";
-import { BATCH_KINDS, type Batch, CANON_SCOPES, type CanonScope } from "@a11-wild/shared";
+import { BATCH_KINDS, type Batch, CANON_SCOPES, type CanonScope, SHOWCASE_UPLOAD_MAX_BYTES } from "@a11-wild/shared";
 import type { BatchReads } from "../../batch/reads.js";
 import type { BatchStore } from "../../batch/store.js";
 import { copyPicture, type Pictures } from "../../pictures/store.js";
+import type { ShowcaseService } from "../../showcase/service.js";
 import { REFERENCES_MAX, type References } from "../../taste/references.js";
 import type { Net } from "../../urlsafety.js";
 import type { BrandNotes } from "../../brand/notes.js";
@@ -28,6 +29,7 @@ export interface TasteToolDeps {
   learning: LearningStore;
   proposals: ProposalStore;
   brandNotes: BrandNotes;
+  showcase: ShowcaseService;
 }
 
 const id = z.string().min(1).max(64);
@@ -43,7 +45,7 @@ const batchId = z.string().min(1).max(64).optional().describe("The batch you rea
 
 const aBatch = (batch: Batch) => (batch.test ? "A test batch" : "An outreach batch");
 
-export function tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes }: TasteToolDeps): ToolDefinition[] {
+export function tasteTools({ canon, tasteLog, swipe, reads, references, batches, pictures, net, brands, learning, proposals, brandNotes, showcase }: TasteToolDeps): ToolDefinition[] {
   /** A scope that names a brand names one the studio has. */
   async function checked(input: { kind: CanonScope["kind"]; brandId?: string | undefined } | undefined): Promise<CanonScope> {
     const found = scopeOf(input);
@@ -295,6 +297,54 @@ export function tasteTools({ canon, tasteLog, swipe, reads, references, batches,
         const stored = await copyPicture({ url, folder: "references", what: "The reference picture" }, net, pictures);
         const { picture: _picture, ...saved } = await references.add({ kinds: [...new Set(kinds)], brand, title, why, ...(loose ? { loose } : {}), picture: { key: stored.key, sourceUrl: url }, savedBy: context.user.email });
         return saved;
+      },
+    }),
+    defineTool({
+      name: "showcase_upload_start",
+      description:
+        "Starts a direct owner upload for a showcase ad or its WebP thumbnail. Owner only. Returns an uploadId and a short-lived presigned PUT URL (send the PUT with the exact Content-Type and Content-Length headers matching `type` and `bytes`).",
+      input: {
+        type: z.enum(["image/jpeg", "image/png", "image/webp"]),
+        bytes: z.number().int().min(1).max(SHOWCASE_UPLOAD_MAX_BYTES),
+      },
+      writes: true,
+      handler: async ({ type, bytes }, context) => {
+        if (context.user.role !== "owner") throw new Refusal("Only the owner can upload to the showcase.");
+        return showcase.startUpload({ type, bytes });
+      },
+    }),
+    defineTool({
+      name: "showcase_item_add",
+      description:
+        "Finishes adding an uploaded ad (and optional WebP thumbnail) to the owner's showcase and reference library. Owner only. Returns the saved item and updated showcase counts.",
+      input: {
+        uploadId: z.string().min(1).max(64),
+        thumbUploadId: z.string().min(1).max(64).optional(),
+        width: z.number().int().min(1).max(12000).optional(),
+        height: z.number().int().min(1).max(12000).optional(),
+        brand: words(80),
+        title: words(200),
+        why: words(500),
+        kinds: z.array(z.enum(BATCH_KINDS)).min(1).max(3),
+        loose: z.boolean().default(false),
+      },
+      writes: true,
+      handler: async ({ uploadId, thumbUploadId, width, height, brand, title, why, kinds, loose }, context) => {
+        if (context.user.role !== "owner") throw new Refusal("Only the owner can add showcase ads.");
+        const item = await showcase.createItem({
+          uploadId,
+          ...(thumbUploadId !== undefined ? { thumbUploadId } : {}),
+          ...(width !== undefined ? { width } : {}),
+          ...(height !== undefined ? { height } : {}),
+          brand,
+          title,
+          why,
+          kinds,
+          loose,
+          savedBy: context.user.email,
+        });
+        const counts = await showcase.counts();
+        return { item, counts };
       },
     }),
   ];

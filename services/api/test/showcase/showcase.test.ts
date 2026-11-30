@@ -158,7 +158,11 @@ describe("owner showcase", () => {
     });
     expect(createdRes.status).toBe(201);
     const created = (await json(createdRes)) as { id: string; viewUrl: string; thumbUrl?: string; width?: number; height?: number };
-    expect(created.thumbUrl).toContain(`references/thumbs/${origUp.uploadId}.png`);
+    const thumbMatch = created.thumbUrl?.match(/references\/thumbs\/([0-9a-f-]+\.png)/);
+    expect(thumbMatch).not.toBeNull();
+    const thumbKey = `references/thumbs/${thumbMatch?.[1]}`;
+    expect(created.thumbUrl).not.toContain(origUp.uploadId);
+    expect(await studio.pictures.read(thumbKey, 1024)).toBeDefined();
     expect(created.width).toBe(1536);
     expect(created.height).toBe(1920);
 
@@ -167,6 +171,6 @@ describe("owner showcase", () => {
       headers: { cookie, origin: studio.deps.config.publicOrigin },
     });
     expect(del.status).toBe(200);
-    expect(await studio.pictures.read(`references/thumbs/${origUp.uploadId}.png`, 1024)).toBeUndefined();
+    expect(await studio.pictures.read(thumbKey, 1024)).toBeUndefined();
   });
 });
