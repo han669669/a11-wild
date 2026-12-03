@@ -1387,6 +1387,10 @@ export interface TodayPage {
   adsWaiting: TodayLine[];
   /** The brands whose drafts wait for the owner's pick. */
   picks: TodayLine[];
+  /** Brands currently in the Contacted stage. */
+  contacted: ProspectRow[];
+  /** Brands marked as Lost. */
+  lost: ProspectRow[];
 }
 
 /** A count of prospects, also by spend tier and by the channel of the brand. */
