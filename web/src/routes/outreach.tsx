@@ -82,7 +82,10 @@ export function Outreach() {
     },
   ];
   const openAction = actionSections.filter((section) => section.lines.length > 0);
-  const waits = openAction.reduce((sum, section) => sum + section.lines.length, 0);
+  const places = Math.max(0, today.daily - today.firstsSent);
+  const realFirsts = today.firsts.filter((line) => !line.prospect.test).length;
+  const actionableFirsts = Math.min(realFirsts, places) + (today.firsts.length - realFirsts);
+  const waits = today.owed.length + today.followUps.length + actionableFirsts + today.picks.length + today.adsWaiting.length;
   const rest = actionSections.filter((section) => section.lines.length === 0).map((section) => section.none);
   const referenceSections: { title: string; rows: ProspectRow[] }[] = [
     { title: "Contacted", rows: today.contacted },

@@ -216,10 +216,10 @@ export function outreachRoutes(
   };
 
   async function prospectPage(id: string): Promise<ProspectPage | undefined> {
-    const [files, optOuts, templates] = await Promise.all([store.all(), store.optOuts(), sequence.templates()]);
+    const day = singaporeDay(deps.now());
+    const [files, optOuts, templates, daily, firstsSent] = await Promise.all([store.all(), store.optOuts(), sequence.templates(), sequence.daily(), store.placesTaken(day)]);
     const file = files.find((entry) => entry.profile.id === id);
     if (!file) return undefined;
-    const day = singaporeDay(deps.now());
     const linkedMap = linkedFirstSends(files);
     const linkedSend = linkedMap.get(file.profile.id);
     const stage = stageOf(file, optOuts, linkedSend);
@@ -278,6 +278,7 @@ export function outreachRoutes(
         .sort((a, b) => b.at.localeCompare(a.at)),
       day,
       ...(message ? { message } : {}),
+      ...(message && step === 0 && !file.profile.test && firstsSent >= daily ? { dailyLimitReached: true } : {}),
       ...(reply && (stage === "replied" || stage === "in_talks") ? { owed: { ...(reply.text ? { text: reply.text } : {}), at: reply.at } } : {}),
       ...(candidates ? { candidates } : {}),
     };

@@ -80,6 +80,8 @@ export interface TodayLists {
   owed: { file: ProspectFile; reply: { text?: string; at: string } }[];
   followUps: { file: ProspectFile; step: OutreachStep }[];
   firsts: ProspectFile[];
+  /** Ready brands that can actually be sent today: real brands up to the remaining daily allowance plus any test brands. */
+  actionableFirsts: number;
   adsWaiting: ProspectFile[];
   /** The brands whose drafts wait for the owner's pick, with how many he can pick from. */
   picks: { file: ProspectFile; drafts: number }[];
@@ -99,7 +101,7 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
   const shared = sameContact(files);
   const linked = linkedFirstSends(files);
   const linkedReplies = linkedReplyMaxAt(files);
-  const lists: TodayLists = { day, daily, firstsSent, templates, optOuts, shared, linked, linkedReplies, owed: [], followUps: [], firsts: [], adsWaiting: [], picks: [], contacted: [], lost: [] };
+  const lists: TodayLists = { day, daily, firstsSent, templates, optOuts, shared, linked, linkedReplies, owed: [], followUps: [], firsts: [], actionableFirsts: 0, adsWaiting: [], picks: [], contacted: [], lost: [] };
   const firstCandidates: ProspectFile[] = [];
 
   for (const file of files) {
@@ -135,7 +137,15 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
       n: file.profile.n,
     }))
     .sort((a, b) => a.isTest - b.isTest || b.stale - a.stale || a.n - b.n);
-  for (const { file } of sortedFirsts) lists.firsts.push(file);
+  let places = Math.max(0, daily - firstsSent);
+  for (const { file } of sortedFirsts) {
+    lists.firsts.push(file);
+    if (file.profile.test) lists.actionableFirsts += 1;
+    else if (places > 0) {
+      places -= 1;
+      lists.actionableFirsts += 1;
+    }
+  }
   return lists;
 }
 

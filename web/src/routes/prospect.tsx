@@ -6,6 +6,7 @@ import { FIELD } from "@/components/canon-card";
 import { Loading, OutLink } from "@/components/loading";
 import { AdPicture, AdVerdict, BrandLine, CHANNELS, Failure, MessageCard, OutreachTabs, CheckNote, outreachFlagText, STAGES, STEPS, TAP, useWrite } from "@/components/outreach";
 import { Card, Empty, Fold, PageHeader, Section, Step } from "@/components/page";
+import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { api, describeError, type ProspectWrite } from "@/lib/api";
@@ -170,6 +171,17 @@ function Body({ page, done }: { page: ProspectPage; done: (page: ProspectPage) =
 
       {page.message && !out ? (
         <Section title="The message to send now">
+          {page.dailyLimitReached && page.message.step === 0 && !prospect.test ? (
+            <Banner status="info" className="mb-3">
+              <BannerTitle>
+                Today's first messages are all sent. More can go tomorrow, or raise the daily limit on{" "}
+                <Link to="/outreach/messages" className="underline underline-offset-4">
+                  Messages
+                </Link>
+                .
+              </BannerTitle>
+            </Banner>
+          ) : null}
           <Card>
             <MessageCard
               prospect={{ ...prospect, channel: page.message.channel ?? prospect.channel }}
@@ -178,7 +190,7 @@ function Body({ page, done }: { page: ProspectPage; done: (page: ProspectPage) =
               messages={page.message.messages}
               done={done}
               sendTo={contact.sendTo}
-              disabled={Boolean(page.check && page.message.step === 0)}
+              disabled={Boolean((page.check || (page.dailyLimitReached && !prospect.test)) && page.message.step === 0)}
             />
           </Card>
         </Section>
@@ -337,6 +349,17 @@ function Next({ page }: { page: ProspectPage }) {
   }
   if (ads[0] && !ads[0].verdict) return <Step who="you">Say yes or no to the ad.{first ? " A yes makes the first message ready." : ""}</Step>;
   if (page.message) {
+    if (page.dailyLimitReached && page.message.step === 0 && !page.prospect.test) {
+      return (
+        <Step who="nobody">
+          Today's first messages are all sent. More can go tomorrow, or raise the daily limit on{" "}
+          <Link to="/outreach/messages" className="underline underline-offset-4">
+            Messages
+          </Link>
+          .
+        </Step>
+      );
+    }
     return page.contact.sendTo ? (
       <Step who="you">{STEPS[page.message.step]} is ready. Send it yourself, then mark it as sent.</Step>
     ) : (

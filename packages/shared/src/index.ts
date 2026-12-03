@@ -1463,6 +1463,8 @@ export interface ProspectPage {
   day: string;
   /** The message that can be sent now, in both versions. */
   message?: { step: OutreachStep; channel?: OutreachChannel; messages: [OutreachMessage, OutreachMessage] };
+  /** True when the daily first-message allowance is used and this real first message cannot be marked as sent today. */
+  dailyLimitReached?: boolean;
   /** A reply that waits for the owner's answer. */
   owed?: { text?: string; at: string };
   /** Every draft made for the brand, for the owner's pick. Missing when no outreach batch has drafts. */
