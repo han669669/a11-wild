@@ -1,7 +1,7 @@
-import type { TodayLine } from "@a11-wild/shared";
+import type { ProspectRow, TodayLine } from "@a11-wild/shared";
 import { Link } from "react-router";
 import { Loading } from "@/components/loading";
-import { AdPicture, AdVerdict, BrandLine, CHANNELS, Failure, MessageCard, OutreachTabs, outreachFlagText, TAP, useWrite } from "@/components/outreach";
+import { AdPicture, AdVerdict, BrandLine, CHANNELS, Failure, MessageCard, OutreachTabs, outreachFlagText, STEPS, TAP, useWrite } from "@/components/outreach";
 import { Card, PageHeader, Section, Step } from "@/components/page";
 import { Banner, BannerTitle } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
@@ -28,14 +28,30 @@ export function Outreach() {
     refreshAttention();
   };
 
-  const sections: { title: string; lines: TodayLine[]; none: string; line: (line: TodayLine) => React.ReactNode }[] = [
+  const limitReached = today.firstsSent >= today.daily;
+  const actionSections: { title: string; lines: TodayLine[]; none: string; banner?: React.ReactNode; line: (line: TodayLine) => React.ReactNode }[] = [
     { title: "Replies that are owed an answer", lines: today.owed, none: "no reply waits for your answer", line: (line) => <Owed line={line} done={done} /> },
     { title: "Follow-ups due", lines: today.followUps, none: "no follow-up is due", line: (line) => <Message line={line} done={done} /> },
     {
       title: "New first messages",
       lines: today.firsts,
-      none: today.firstsSent >= today.daily ? "today's first messages are all sent" : "no brand is ready for a first message",
-      line: (line) => <Message line={line} done={done} />,
+      none: "no brand is ready for a first message",
+      ...(limitReached
+        ? {
+            banner: (
+              <Banner status="info" className="mb-3">
+                <BannerTitle>
+                  Today's {today.daily} first messages are sent. More can go tomorrow, or raise the daily limit on{" "}
+                  <Link to="/outreach/messages" className="underline underline-offset-4">
+                    Messages
+                  </Link>
+                  .
+                </BannerTitle>
+              </Banner>
+            ),
+          }
+        : {}),
+      line: (line) => <Message line={line} done={done} limitReached={limitReached} />,
     },
     {
       title: "Brands that wait for your pick",
@@ -65,9 +81,20 @@ export function Outreach() {
         ) : null,
     },
   ];
-  const open = sections.filter((section) => section.lines.length > 0);
-  const waits = open.reduce((sum, section) => sum + section.lines.length, 0);
-  const rest = sections.filter((section) => section.lines.length === 0).map((section) => section.none);
+  const openAction = actionSections.filter((section) => section.lines.length > 0);
+  const places = Math.max(0, today.daily - today.firstsSent);
+  const realFirsts = today.firsts.filter((line) => !line.prospect.test).length;
+  const actionableFirsts = Math.min(realFirsts, places) + (today.firsts.length - realFirsts);
+  const waits = today.owed.length + today.followUps.length + actionableFirsts + today.picks.length + today.adsWaiting.length;
+  const rest = actionSections.filter((section) => section.lines.length === 0).map((section) => section.none);
+  const referenceSections: { title: string; rows: ProspectRow[] }[] = [
+    { title: "Contacted", rows: today.contacted },
+    { title: "Lost", rows: today.lost },
+  ].filter((section) => section.rows.length > 0);
+  const navItems: { title: string; count: number; id: string }[] = [
+    ...openAction.map((section, idx) => ({ title: section.title, count: section.lines.length, id: `outreach-queue-${idx}` })),
+    ...referenceSections.map((section, idx) => ({ title: section.title, count: section.rows.length, id: `outreach-queue-${openAction.length + idx}` })),
+  ];
 
   return (
     <>
@@ -85,29 +112,65 @@ export function Outreach() {
         </Banner>
       )}
 
-      {open.length > 1 ? (
+      {navItems.length > 1 ? (
         <nav aria-label="Today's queues" className="mb-6 flex flex-wrap gap-2">
-          {open.map((section, idx) => (
+          {navItems.map((item) => (
             <a
-              key={section.title}
-              href={`#outreach-queue-${idx}`}
+              key={item.title}
+              href={`#${item.id}`}
               className="t-interactive rounded-full border border-border bg-card px-3 py-1 text-caption text-muted-foreground hover:text-foreground"
             >
-              {section.title} <span className="ml-1 font-medium text-foreground tabular-nums">{section.lines.length}</span>
+              {item.title} <span className="ml-1 font-medium text-foreground tabular-nums">{item.count}</span>
             </a>
           ))}
         </nav>
       ) : null}
 
-      {open.map((section, idx) => (
+      {openAction.map((section, idx) => (
         <div key={section.title} id={`outreach-queue-${idx}`}>
           <Section title={section.title} count={section.lines.length}>
+            {section.banner}
             <Lines lines={section.lines} done={done}>{section.line}</Lines>
           </Section>
         </div>
       ))}
-      {open.length > 0 && rest.length > 0 ? <p className="mt-10 text-body text-muted-foreground">Nothing else today: {listOf(rest)}.</p> : null}
+      {referenceSections.map((section, idx) => (
+        <div key={section.title} id={`outreach-queue-${openAction.length + idx}`}>
+          <Section title={section.title} count={section.rows.length}>
+            <SummaryRows rows={section.rows} />
+          </Section>
+        </div>
+      ))}
+      {openAction.length > 0 && rest.length > 0 ? <p className="mt-10 text-body text-muted-foreground">Nothing else today: {listOf(rest)}.</p> : null}
     </>
+  );
+}
+
+function SummaryRows({ rows }: { rows: ProspectRow[] }) {
+  return (
+    <ul className="grid gap-2">
+      {rows.map((row) => (
+        <li key={row.id}>
+          <Card className="grid gap-1 px-4 py-3">
+            <BrandLine prospect={row} />
+            {row.next || row.sameContactAs ? (
+              <p className="text-caption text-muted-foreground">
+                {row.next ? `${STEPS[row.next.step]} is due ${dayName(row.next.due)}.` : null}
+                {row.sameContactAs ? ` Same contact as ${row.sameContactAs}.` : null}
+              </p>
+            ) : null}
+            {row.flags.duplicate || row.flags.blocked || row.flags.check || (row.staleDays !== undefined && row.staleDays >= 30) ? (
+              <div className="flex flex-wrap gap-1.5">
+                {row.flags.duplicate ? <span className="rounded-full border border-border px-2 py-0.5 text-caption">Possible duplicate</span> : null}
+                {row.flags.blocked ? <span className="rounded-full border border-border px-2 py-0.5 text-caption">Do not send</span> : null}
+                {row.flags.check ? <span className="rounded-full border border-border px-2 py-0.5 text-caption">Check how to reach it</span> : null}
+                {row.staleDays !== undefined && row.staleDays >= 30 ? <span className="rounded-full border border-border px-2 py-0.5 text-caption">Tired ads</span> : null}
+              </div>
+            ) : null}
+          </Card>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -165,13 +228,14 @@ function RouteCheck({ line, done }: { line: TodayLine; done: () => void }) {
   );
 }
 
-function Message({ line, done }: { line: TodayLine; done: () => void }) {
+function Message({ line, done, limitReached }: { line: TodayLine; done: () => void; limitReached?: boolean }) {
   if (line.step === undefined || !line.messages) return <p className="text-caption text-muted-foreground">The message text is not loaded yet.</p>;
-  return <MessageLine line={line} done={done} />;
+  return <MessageLine line={line} done={done} limitReached={limitReached} />;
 }
 
-function MessageLine({ line, done }: { line: TodayLine; done: () => void }) {
+function MessageLine({ line, done, limitReached }: { line: TodayLine; done: () => void; limitReached?: boolean }) {
   const checkOpen = line.prospect.flags.check && line.step === 0;
+  const dailyBlocked = Boolean(limitReached && line.step === 0 && !line.prospect.test);
   const sendTo = line.sendTo;
   const person = sendTo?.person ?? (line.step === 0 && sendTo && !sendTo.direct ? line.prospect.person : undefined);
   const who = sendTo
@@ -191,7 +255,7 @@ function MessageLine({ line, done }: { line: TodayLine; done: () => void }) {
       ) : null}
       {line.flags?.some((flag) => flag.kind === "duplicate") ? <p className="text-body">Might be the same business as another brand. Look before you send.</p> : null}
       {line.flags?.filter((flag) => flag.kind === "blocked").map((flag) => <p key={flag.text} className="text-body">Do not use: {outreachFlagText(flag.text)}</p>)}
-      <MessageCard prospect={sendTo ? { ...line.prospect, channel: sendTo.channel } : line.prospect} ad={line.ad} step={line.step!} messages={line.messages!} done={done} sendTo={sendTo} disabled={checkOpen} />
+      <MessageCard prospect={sendTo ? { ...line.prospect, channel: sendTo.channel } : line.prospect} ad={line.ad} step={line.step!} messages={line.messages!} done={done} sendTo={sendTo} disabled={checkOpen || dailyBlocked} />
     </div>
   );
 }

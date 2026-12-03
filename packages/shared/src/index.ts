@@ -1387,6 +1387,10 @@ export interface TodayPage {
   adsWaiting: TodayLine[];
   /** The brands whose drafts wait for the owner's pick. */
   picks: TodayLine[];
+  /** Brands currently in the Contacted stage. */
+  contacted: ProspectRow[];
+  /** Brands marked as Lost. */
+  lost: ProspectRow[];
 }
 
 /** A count of prospects, also by spend tier and by the channel of the brand. */
@@ -1459,6 +1463,8 @@ export interface ProspectPage {
   day: string;
   /** The message that can be sent now, in both versions. */
   message?: { step: OutreachStep; channel?: OutreachChannel; messages: [OutreachMessage, OutreachMessage] };
+  /** True when the daily first-message allowance is used and this real first message cannot be marked as sent today. */
+  dailyLimitReached?: boolean;
   /** A reply that waits for the owner's answer. */
   owed?: { text?: string; at: string };
   /** Every draft made for the brand, for the owner's pick. Missing when no outreach batch has drafts. */

@@ -140,6 +140,30 @@ describe("the owner's day", () => {
     });
   });
 
+  it("shows every ready brand on Today while enforcing the daily send limit, and lists contacted and lost brands", async () => {
+    await ready([row(1), row(2), row(3), row(4), row(5), row(6), row(7), row(8)]);
+    await on("00001", "sent", { step: 0, title: 0 });
+    await on("00002", "stage", { stage: "lost" });
+    const today = await json(await get("/api/outreach/today"));
+    expect(today.daily).toBe(5);
+    expect(today.firstsSent).toBe(1);
+    expect(today.firsts.map((line: { prospect: { id: string } }) => line.prospect.id)).toEqual(["00003", "00004", "00005", "00006", "00007", "00008"]);
+    expect(today.contacted).toMatchObject([{ id: "00001", brand: "Brand 1", stage: "contacted", next: { step: 1 } }]);
+    expect(today.lost).toMatchObject([{ id: "00002", brand: "Brand 2", stage: "lost" }]);
+    expect(JSON.stringify({ contacted: today.contacted, lost: today.lost })).not.toMatch(/8000|brand\d\.example/);
+    expect((await json(await get("/api/attention"))).lines).toContainEqual({ kind: "firsts", count: 4, to: "/outreach" });
+    expect((await json(await get("/api/outreach/prospects/00007"))).dailyLimitReached).toBeUndefined();
+    for (const id of ["00003", "00004", "00005", "00006"]) expect((await on(id, "sent", { step: 0, title: 0 })).status).toBe(200);
+    const blocked = await on("00007", "sent", { step: 0, title: 0 });
+    expect(blocked.status).toBe(400);
+    expect((await json(blocked)).message).toMatch(/Today's 5 first messages are sent/);
+    const afterLimit = await json(await get("/api/outreach/today"));
+    expect(afterLimit.firstsSent).toBe(5);
+    expect(afterLimit.firsts.map((line: { prospect: { id: string } }) => line.prospect.id)).toEqual(["00007", "00008"]);
+    expect((await json(await get("/api/outreach/prospects/00007"))).dailyLimitReached).toBe(true);
+    expect((await json(await get("/api/attention"))).lines.find((line: { kind: string }) => line.kind === "firsts")).toBeUndefined();
+  });
+
   it("offers the message on the brand's own page on a Saturday too, and takes the mark", async () => {
     await ready();
     // Saturday 28 November 2026, 10:00 in Singapore.

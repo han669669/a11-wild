@@ -141,7 +141,7 @@ export class AttentionService {
       ["ad_picks", today.picks.length],
       ["ads", today.adsWaiting.length],
       ["follow_ups", today.followUps.length],
-      ["firsts", today.firsts.length],
+      ["firsts", today.actionableFirsts],
       ["change_requests", requests],
       ["taste", proposed],
       ["connections", programs],

@@ -74,13 +74,19 @@ export interface TodayLists {
   templates: OutreachTemplates | undefined;
   optOuts: ReadonlySet<string>;
   shared: ReadonlyMap<string, ProspectFile>;
+  linked: ReadonlyMap<string, OutreachSend>;
+  linkedReplies: ReadonlyMap<string, string>;
   /** The answer that has waited longest is first. */
   owed: { file: ProspectFile; reply: { text?: string; at: string } }[];
   followUps: { file: ProspectFile; step: OutreachStep }[];
   firsts: ProspectFile[];
+  /** Ready brands that can actually be sent today: real brands up to the remaining daily allowance plus any test brands. */
+  actionableFirsts: number;
   adsWaiting: ProspectFile[];
   /** The brands whose drafts wait for the owner's pick, with how many he can pick from. */
   picks: { file: ProspectFile; drafts: number }[];
+  contacted: ProspectFile[];
+  lost: ProspectFile[];
 }
 
 /**
@@ -95,7 +101,7 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
   const shared = sameContact(files);
   const linked = linkedFirstSends(files);
   const linkedReplies = linkedReplyMaxAt(files);
-  const lists: TodayLists = { day, daily, firstsSent, templates, optOuts, shared, owed: [], followUps: [], firsts: [], adsWaiting: [], picks: [] };
+  const lists: TodayLists = { day, daily, firstsSent, templates, optOuts, shared, linked, linkedReplies, owed: [], followUps: [], firsts: [], actionableFirsts: 0, adsWaiting: [], picks: [], contacted: [], lost: [] };
   const firstCandidates: ProspectFile[] = [];
 
   for (const file of files) {
@@ -107,10 +113,14 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
     if (adWaits(file) && stage !== "lost" && stage !== "parked") lists.adsWaiting.push(file);
     const shown = candidatesWait(file);
     if (shown && stage !== "lost" && stage !== "parked") lists.picks.push({ file, drafts: shown.drafts });
-    if (stage === "contacted" && !linkedSend) {
-      const next = nextStep(file, undefined, linkedReplies);
-      if (next && next.due <= day) lists.followUps.push({ file, step: next.step });
+    if (stage === "contacted") {
+      lists.contacted.push(file);
+      if (!linkedSend) {
+        const next = nextStep(file, undefined, linkedReplies);
+        if (next && next.due <= day) lists.followUps.push({ file, step: next.step });
+      }
     }
+    if (stage === "lost") lists.lost.push(file);
     if (stage === "ready") {
       // A test prospect takes no place of the day. A brand that shares its contact waits for the owner's choice.
       if (shared.has(file.profile.id) && !chosen(file)) continue;
@@ -129,10 +139,11 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
     .sort((a, b) => a.isTest - b.isTest || b.stale - a.stale || a.n - b.n);
   let places = Math.max(0, daily - firstsSent);
   for (const { file } of sortedFirsts) {
-    if (file.profile.test) lists.firsts.push(file);
+    lists.firsts.push(file);
+    if (file.profile.test) lists.actionableFirsts += 1;
     else if (places > 0) {
       places -= 1;
-      lists.firsts.push(file);
+      lists.actionableFirsts += 1;
     }
   }
   return lists;
@@ -142,7 +153,7 @@ export async function todayLists(deps: { store: OutreachStore; sequence: Outreac
 export async function todayPage(deps: { store: OutreachStore; sequence: OutreachSequence; pictures: AdLinks; now: () => Date }): Promise<TodayPage> {
   const { pictures } = deps;
   const now = deps.now();
-  const { day, daily, firstsSent, templates, optOuts, shared, owed, followUps, firsts, adsWaiting, picks } = await todayLists(deps);
+  const { day, daily, firstsSent, templates, optOuts, shared, linked, linkedReplies, owed, followUps, firsts, adsWaiting, picks, contacted, lost } = await todayLists(deps);
 
   const line = async (file: ProspectFile, step: OutreachStep | undefined, ad: OutreachAd | undefined, extra: Partial<TodayLine> = {}): Promise<TodayLine> => {
     const routeCheck = routeCheckUnresolved(file);
@@ -183,5 +194,7 @@ export async function todayPage(deps: { store: OutreachStore; sequence: Outreach
     firsts: firstLines,
     adsWaiting: waitingLines,
     picks: pickLines,
+    contacted: contacted.map((file) => rowOf(file, optOuts, shared, now, linked, undefined, linkedReplies)),
+    lost: lost.map((file) => rowOf(file, optOuts, shared, now, linked, undefined, linkedReplies)),
   };
 }
