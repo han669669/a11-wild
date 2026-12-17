@@ -12,12 +12,23 @@ import { resolve } from "node:path";
 
 const STACK = "A11WildStudio";
 
-function parseProfile(argv) {
+function parseArgs(argv) {
+  let profile = process.env.AWS_PROFILE || "a11-wild";
+  let region = process.env.AWS_REGION || process.env.AWS_DEFAULT_REGION || "";
   for (let i = 0; i < argv.length; i += 1) {
-    if (argv[i] === "--profile" && argv[i + 1]) return argv[i + 1];
-    if (argv[i].startsWith("--profile=")) return argv[i].slice("--profile=".length);
+    if (argv[i] === "--profile" && argv[i + 1]) {
+      profile = argv[i + 1];
+      i += 1;
+    } else if (argv[i].startsWith("--profile=")) {
+      profile = argv[i].slice("--profile=".length);
+    } else if (argv[i] === "--region" && argv[i + 1]) {
+      region = argv[i + 1];
+      i += 1;
+    } else if (argv[i].startsWith("--region=")) {
+      region = argv[i].slice("--region=".length);
+    }
   }
-  return process.env.AWS_PROFILE || "a11-wild";
+  return { profile, region };
 }
 
 function run(cmd, args, options = {}) {
@@ -41,7 +52,7 @@ function line(status, label, detail) {
   console.log(`${tag} ${label}: ${detail}`);
 }
 
-const profile = parseProfile(process.argv.slice(2));
+const { profile, region: explicitRegion } = parseArgs(process.argv.slice(2));
 let hardFailures = 0;
 
 // 1. Node.js >= 22
@@ -115,9 +126,10 @@ if (!awsVer.ok) {
     } catch {
       // Keep default label
     }
-    const region = run("aws", ["configure", "get", "region", "--profile", profile]);
-    const regionArgs = region.ok && region.out ? ["--region", region.out] : [];
-    line("ok", "AWS session", `profile "${profile}" ${roleLabel}${region.ok && region.out ? ` in ${region.out}` : ""}`);
+    const profileRegion = run("aws", ["configure", "get", "region", "--profile", profile]);
+    const resolvedRegion = explicitRegion || (profileRegion.ok ? profileRegion.out : "");
+    const regionArgs = resolvedRegion ? ["--region", resolvedRegion] : [];
+    line("ok", "AWS session", `profile "${profile}" ${roleLabel}${resolvedRegion ? ` in ${resolvedRegion}` : ""}`);
 
     const stack = run("aws", [
       "cloudformation",
@@ -136,7 +148,7 @@ if (!awsVer.ok) {
       line("ok", "Live studio", `${stack.out} (local only — never commit or paste into public PRs/issues)`);
       line("ok", "MCP endpoint", `${stack.out}/mcp`);
     } else {
-      line("warn", "Live studio", `could not read ${STACK} PublicOrigin output (check --region or stack name)`);
+      line("warn", "Live studio", `could not read ${STACK} PublicOrigin output — try \`npm run doctor -- --profile ${profile} --region <region>\``);
     }
   }
 }

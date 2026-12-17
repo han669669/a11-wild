@@ -25,7 +25,7 @@ Durable state tracker for `a11-wild`. Any agent resuming after a context wipe sh
 
 ## On the Table Right Now
 
-- **Engine v4 outreach batches:** Live prospect and batch state is private (never kept in this public repo). Run `outreach_next`, `outreach_list`, and `board_list` through the live `a11-wild` MCP server to see which brands are waiting for fresh drafts, owner picks, or finals (`layout_build({ fromId })`).
+- **Engine v4 outreach batches:** Live prospect and batch state is private (never kept in this public repo). Run `outreach_next`, `outreach_state`, and `batch_get` (with any returned `batchId`) through the live `a11-wild` MCP server to see which brands are waiting for fresh drafts, owner picks, or finals (`layout_build({ fromId })`).
 - **Outreach CRM syncs:** Apply owner workbook updates via `outreach_load` following the row-targeted diff rules in `docs/pitfalls-and-conventions.md` (zero audit jargon in UI fields; workflow state untouched).
 - **No other feature work is currently queued** unless directed by the owner.
 

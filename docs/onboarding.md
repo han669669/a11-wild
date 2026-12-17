@@ -77,9 +77,9 @@ This repository is public. Live URLs, account IDs, Cognito pool IDs, emails, pho
 Because live prospects, batches, and owner picks are private, check live studio state through MCP on minute 1 instead of expecting it in git:
 
 1. `rules_get` — read the active house rules and current `rulesVersion`.
-2. `outreach_next` — see which outreach brand is waiting for drafts, a pick, or a final.
-3. `outreach_list` — see current prospect counts by stage.
-4. `board_list` — see active ad batches and recent picks.
+2. `outreach_next` — see which outreach brand is waiting for drafts, a pick, or a final (and its `batchId`).
+3. `outreach_state` — see current prospect counts by stage.
+4. `batch_get` / `brand_list` — inspect an active batch (using a `batchId` from `outreach_next`) or list saved brands.
 
 For code and roadmap state, read `docs/progress.md` and the newest plan file in `docs/plans/`.
 
