@@ -3,17 +3,18 @@
 
 # a11-wild
 
-A private ad studio and cold-outreach CRM on AWS. An AI agent takes a brand and a product through three static 4:5 ad engines (`v1` Wild logo-only, `v2` Headline, `v3` Concept) through one MCP server, delivers private client packs, tracks outreach, and learns the owner's taste from each pick.
+A private ad studio and cold-outreach CRM on AWS. Any approved AI agent takes a brand and a product through four static 4:5 ad engines (`v1` Wild logo-only, `v2` Headline, `v3` Concept, `v4` Graphic-native Winning-Format Adaptation) through one MCP server, delivers private client packs, tracks outreach, and learns the owner's taste from each pick.
 
-- Agents: start with `AGENTS.md`, then `docs/pitfalls-and-conventions.md` and `docs/plans/`.
-- Run the checks: `npm ci && npm run check`.
+- Agents: start with `AGENTS.md` (or `CLAUDE.md`), then `docs/onboarding.md`, `docs/progress.md`, `docs/pitfalls-and-conventions.md` and `docs/plans/`.
+- Check local setup and AWS/MCP readiness: `npm ci && npm run doctor`.
+- Run the checks: `npm run check`.
 - Deploy: `docs/deploy.md`.
 
 ## Tech stack
 
 | Layer | Choice |
 |---|---|
-| Brain | Claude Code (the owner's subscription), or any MCP client the owner approves. The server never calls a language model. |
+| Brain | Any MCP client the owner approves (Claude Code, Codex, Cursor, Devin, or others). The server never calls a language model. |
 | MCP | Our own remote MCP server: hand-written, stateless, JSON over one `POST /mcp`. No MCP SDK. |
 | Frontend | Vite, React, TypeScript, Tailwind v4, shadcn/ui, Fluid Functionalism (`@fluid`, Radix flavour), Plus Jakarta Sans |
 | Backend | TypeScript on Node.js 22; pixel tools in Python (Pillow, NumPy, OpenCV) |

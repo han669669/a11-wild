@@ -24,6 +24,7 @@
     "bench:check": "node scripts/bench.mjs --check",
     "bench:record": "node scripts/bench.mjs --record",
     "check": "npm run lint && npm run typecheck && npm test && npm run build && npm run synth && npm run check:public",
+    "doctor": "node scripts/doctor.mjs",
     "probe": "node scripts/probe.mjs",
     "user:invite": "node scripts/invite-user.mjs",
     "references:load": "node scripts/load-references.mjs",

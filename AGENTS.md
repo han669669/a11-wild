@@ -5,11 +5,13 @@ Start here. This file is for every AI agent that works on `a11-wild`. Plain word
 ## 1. Read in this order
 
 1. `AGENTS.md` (this file): the goal, the rules, the workflow.
-2. `docs/pitfalls-and-conventions.md`: day-to-day op sec, fork workflow, Outreach CRM operations, creative conventions and solved pitfalls.
-3. `docs/plans/`: the current plan. The newest file is the one in force.
-4. `docs/decisions.md`: each owner decision, with its date.
-5. `docs/security-checklist.md`: the security gate. Run it on every change without being asked.
-6. `docs/deploy.md`: how the studio gets to AWS, and the one-time steps.
+2. `docs/onboarding.md`: zero-context setup (`npm run doctor`, AWS CLI sign-in, MCP client setup, where private assets live, first-minute live checks).
+3. `docs/progress.md`: current deployed baseline, completed tracks and what is on the table.
+4. `docs/pitfalls-and-conventions.md`: day-to-day op sec, fork workflow, Outreach CRM operations, creative conventions and solved pitfalls.
+5. `docs/plans/`: the current plan. The newest file is the one in force.
+6. `docs/decisions.md`: each owner decision, with its date.
+7. `docs/security-checklist.md`: the security gate. Run it on every change without being asked.
+8. `docs/deploy.md`: how the studio gets to AWS, and the one-time steps.
 
 ## 2. The goal
 
