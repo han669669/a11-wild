@@ -47,11 +47,12 @@ These rules prevent silent data corruption and duplicate outreach.
 - **Zero audit jargon in UI-facing fields:** never expose internal audit tags (such as `JIT-HUNT`, `WA-FIELD-CHECK`, `NEGATIVE-FINAL`) in `pitch`, route notes or any owner-facing label. Keep `pitch` plain, concise and actionable (the right decision-maker, pitch hook and channel strategy).
 - **Bidirectional shared-contact linkage:** sibling brands under the same decision-maker stay as separate prospect pages linked via `linkedBrands`. One authoritative first message (`step 0`) covers every sibling sharing the exact destination sent to (1 daily slot, 1 campaign count, atomic same-day take-back). Combined multi-brand messages are assembled manually using `Pitch context` for now.
 
-## 5. Ad production (v1 Wild, v2, v3) and self-learning taste
+## 5. Ad production (v1 Wild, v2, v3, v4) and self-learning taste
 
 - **Constantly refine and curate taste:** taste is never hard-coded into application logic. Record observations with `learn` and propose updates with `canon_propose`; only the owner approves changes to the taste canon. Hard checks in code test only true/false facts and require a real failure fixture.
 - **Real photos first, for everything:** every brand item, pack, food piece or prop shown in an ad must come from the product's saved real photos.
 - **Engine v1 Wild:** five ideas, two drafts per idea, logo-only (`logo_set`, no words). Concepts must be earned by the product itself — never template-copy motifs from reference ads. The blind critic is advisory in non-outreach v1 batches.
+- **Engine v4 (Graphic-native Winning-Format Adaptation):** builds layouts in code (`layout_build`, `services/pixels/graphic_layout.py`) with zero image-model calls, remaking one tagged winning ad per idea (`v4-swipe-tags.ts`, isolated 544-ad AWS swipe library) with a `carries` reason, plain-copy pass, and no decorative pointer lines, dots or accent rules.
 - **Spend discipline:** every paid Parallel or fal call goes through the spend ledger and caps (US$25/month studio cap, US$5/batch, separate outreach campaign cap at US$1.50/batch). The US$1 owner-approval gate checks cumulative research spend and projected render-stage totals (not just a single call), except FindAll runs of US$10 or less.
 
 ## 6. Code and review pitfalls already solved
